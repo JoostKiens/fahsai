@@ -14,6 +14,7 @@ import { CITIES, findCity, type CityDef } from '../data/cities.js';
 import { bangkokDateString, bangkokMidnightIso, bangkokMidnightUtcMs } from '../utils/bkkDate.js';
 import { fetchAllPages } from '../utils/backfill.js';
 import { haversineKm } from '../utils/geo.js';
+import { offsetDate } from '../utils/trajectory.js';
 import { AppError } from './app-error.js';
 import { fetchCityCamsAt } from './fetchCityCams.js';
 import { computeScientificContext } from './computeScientificContext.js';
@@ -24,13 +25,16 @@ import {
   lastDays,
   stationDayMeans,
   whoMultiple,
+  withHourlyDays,
   type Reading,
 } from './cityAggregate.js';
+import { cityDaysFromHours } from './cityBlend.js';
 import { cityPageCacheKey } from './cityPageCacheKey.js';
 import { citySummary } from './citySummary.js';
 import type { StationNearCity } from './cityStations.js';
 import {
   fetchCityForecast,
+  fetchCityHours,
   fetchCityNow,
   fetchMeasuredStations,
   fetchNewestBlend,
@@ -170,31 +174,43 @@ async function buildDrivers(
   };
 }
 
-// The hourly value and the measured stations. A failure leaves the page on yesterday's value, as a
-// failed drivers read does, with `complete` false so the page is kept for a minute only.
+// The hourly value, the measured stations and the trend days the hourly blends cover. A failure
+// leaves the page on yesterday's value and the station trend, as a failed drivers read does, with
+// `complete` false so the page is kept for a minute only.
 async function buildNow(
   city: CityDef,
   near: StationNearCity[],
   now: Date,
   excludedStationIds: readonly string[],
+  trendDates: string[],
 ): Promise<{
   now: CityNow | null;
   measured: CityStationHour[];
   forecast: CityForecast | null;
+  trendDays: Map<string, { pm25: number; stationCount: number }>;
   complete: boolean;
 }> {
+  const since = bangkokMidnightIso(trendDates[0]);
+  const until = bangkokMidnightIso(offsetDate(trendDates[trendDates.length - 1], 1));
   try {
-    const [cityNow, measured, forecast] = await Promise.all([
+    const [cityNow, measured, forecast, hours] = await Promise.all([
       fetchCityNow(city.slug, now),
       fetchMeasuredStations(near, now),
       fetchCityForecast(city.slug, now),
+      fetchCityHours(city.slug, since, until),
     ]);
     // the newest blend's left-out stations, so the list never shows one the value left out
     const listed = measured.filter((s) => !excludedStationIds.includes(s.id));
-    return { now: cityNow, measured: listed, forecast, complete: true };
+    return {
+      now: cityNow,
+      measured: listed,
+      forecast,
+      trendDays: cityDaysFromHours(hours),
+      complete: true,
+    };
   } catch (err) {
     logger.warn({ err, slug: city.slug }, 'city page: no hourly value');
-    return { now: null, measured: [], forecast: null, complete: false };
+    return { now: null, measured: [], forecast: null, trendDays: new Map(), complete: false };
   }
 }
 
@@ -245,7 +261,7 @@ export async function buildCityPage(
     const [{ drivers, complete }, nearby, hourly] = await Promise.all([
       buildDrivers(city, day, date, now, driversDeadlineMs),
       nearbyCities(nearbyCandidates(city), date),
-      buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
+      buildNow(city, near, now, newestBlend?.excludedStationIds ?? [], dates),
     ]);
     const headline = {
       name: city.name,
@@ -268,10 +284,13 @@ export async function buildCityPage(
       pm25: headline.pm25,
       stationCount: headline.stationCount,
       stations: day.stations,
-      trend: cityTrend(
-        near.map((station) => station.id),
-        means,
-        dates,
+      trend: withHourlyDays(
+        cityTrend(
+          near.map((station) => station.id),
+          means,
+          dates,
+        ),
+        hourly.trendDays,
       ),
       drivers,
       summary: citySummary(headline),

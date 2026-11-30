@@ -170,6 +170,32 @@ describe('GET /api/v1/cities against a real database', () => {
       ]);
     });
 
+    it('takes a trend day from the hourly blends once they cover it', async () => {
+      await seedChiangMai();
+      // 2026-10-16 00:00 in Bangkok; the hour ending then belongs to the 15th
+      const midnight = Date.parse('2026-10-15T17:00:00Z');
+      await seed(
+        'city_pm25_hourly',
+        Array.from({ length: 25 }, (_, i) => ({
+          city_slug: 'chiang-mai',
+          valid_at: new Date(midnight + i * HOUR_MS).toISOString(),
+          pm25: i === 0 ? 300 : 42,
+          station_median: 42,
+          station_count: 4,
+          station_weight: 2 / 3,
+          cams_pm25: 42,
+        })),
+      );
+
+      const page = (await get('/api/v1/cities/chiang-mai')).json<CityPage>();
+
+      expect(page.trend.slice(4).map((day) => [day.date, day.pm25, day.stationCount])).toEqual([
+        ['2026-10-15', 50, 1], // one hour is too few: the station median stays
+        ['2026-10-16', 42, 4],
+        [DATE, 20, 3],
+      ]);
+    });
+
     it('caches the page for the day and hour under its own key', async () => {
       await seedChiangMai();
 

@@ -3,7 +3,7 @@ import type { CityForecast, CityNow, CityStationHour } from '@thailand-aq/types'
 import { supabase } from '../db/client.js';
 import { fetchAllPages } from '../utils/backfill.js';
 import { bangkokDateString } from '../utils/bkkDate.js';
-import { cityRollingValue } from './cityBlend.js';
+import { cityRollingValue, type CityHourOfDay } from './cityBlend.js';
 import type { StationNearCity } from './cityStations.js';
 import {
   latestOfRegularStations,
@@ -65,6 +65,30 @@ export async function fetchCityNow(slug: string, now: Date): Promise<CityNow | n
     .returns<CityHourRow[]>();
   if (error) throw new Error(`city_pm25_hourly: ${error.message}`);
   return cityNowFromRows(data, now);
+}
+
+/** The city's hourly blends for the hours that end after `since` and at or before `until`. */
+export async function fetchCityHours(
+  slug: string,
+  since: string,
+  until: string,
+): Promise<CityHourOfDay[]> {
+  // at most 7 × 24 = 168 rows: one per hour of the trend
+  const { data, error } = await supabase
+    .from('city_pm25_hourly')
+    .select('valid_at, pm25, station_median, station_count')
+    .eq('city_slug', slug)
+    .gt('valid_at', since)
+    .lte('valid_at', until)
+    .order('valid_at')
+    .returns<Pick<CityHourRow, 'valid_at' | 'pm25' | 'station_median' | 'station_count'>[]>();
+  if (error) throw new Error(`city_pm25_hourly: ${error.message}`);
+  return data.map((r) => ({
+    validAt: r.valid_at,
+    pm25: r.pm25,
+    stationMedian: r.station_median,
+    stationCount: r.station_count,
+  }));
 }
 
 export function cityNowFromRows(rows: readonly CityHourRow[], now: Date): CityNow | null {

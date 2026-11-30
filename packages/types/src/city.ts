@@ -17,7 +17,10 @@ export interface CityStationDay {
 
 export interface CityTrendDay {
   date: string;
-  /** The median of the stations' daily means, null when no station reported that day */
+  /**
+   * The mean of the day's hourly blends when at least 18 hours are stored; otherwise the median of
+   * the stations' daily means. Null when neither has a value that day
+   */
   pm25: number | null;
   stationCount: number;
 }
