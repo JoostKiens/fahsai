@@ -101,9 +101,11 @@ function nearbyCandidates(city: CityDef): CityDef[] {
     .map(({ other }) => other);
 }
 
-// The candidates' figures for one day, as each city's own page gives it: the blend day when the
-// hourly blends cover it, otherwise the stations' median from one readings query.
-async function nearbyCities(candidates: CityDef[], date: string): Promise<CityNearby[]> {
+/**
+ * The cities' figures for one day, as each city's own page gives it: the blend day when the hourly
+ * blends cover it, otherwise the stations' median from one readings query.
+ */
+export async function cityDayFigures(candidates: CityDef[], date: string): Promise<CityNearby[]> {
   if (candidates.length === 0) return [];
   const stationsByCity = await Promise.all(
     candidates.map(async (candidate) => ({
@@ -266,7 +268,7 @@ export async function buildCityPage(
     // neither needs the other
     const [{ drivers, complete }, nearby, hourly, hourlyTrend] = await Promise.all([
       buildDrivers(city, day, date, now, driversDeadlineMs),
-      nearbyCities(nearbyCandidates(city), date),
+      cityDayFigures(nearbyCandidates(city), date),
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
       buildHourlyTrendDays(city.slug, dates),
     ]);
