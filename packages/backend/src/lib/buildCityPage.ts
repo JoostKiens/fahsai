@@ -268,12 +268,16 @@ export async function buildCityPage(
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
       buildHourlyTrendDays(city.slug, dates),
     ]);
+    // the day's figure from the same series as its bar in the trend
+    const blendDay = hourlyTrend.days.get(date);
+    const dayFigure = blendDay ?? { pm25: day.pm25, stationCount: day.stationCount };
     const headline = {
       name: city.name,
       date,
-      pm25: day.pm25,
-      stationCount: day.stationCount,
-      whoMultiple: whoMultiple(day.pm25),
+      pm25: dayFigure.pm25,
+      pm25Source: blendDay === undefined ? ('stations' as const) : ('blend' as const),
+      stationCount: dayFigure.stationCount,
+      whoMultiple: whoMultiple(dayFigure.pm25),
       drivers,
     };
 
@@ -287,6 +291,7 @@ export async function buildCityPage(
       radiusKm: city.radiusKm,
       date,
       pm25: headline.pm25,
+      pm25Source: headline.pm25Source,
       stationCount: headline.stationCount,
       stations: day.stations,
       trend: withHourlyDays(

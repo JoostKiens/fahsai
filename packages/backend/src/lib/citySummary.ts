@@ -3,7 +3,7 @@ import type { CitySentenceKey } from '@thailand-aq/consts';
 
 type SummaryInput = Pick<
   CityPage,
-  'name' | 'date' | 'pm25' | 'stationCount' | 'whoMultiple' | 'drivers'
+  'name' | 'date' | 'pm25' | 'pm25Source' | 'stationCount' | 'whoMultiple' | 'drivers'
 >;
 
 // every category but 'normal' has a sentence: a new one fails to compile here
@@ -27,7 +27,7 @@ export function citySummary(page: SummaryInput): CitySentence[] {
   if (page.pm25 === null || page.whoMultiple === null) return [];
   const { drivers } = page;
   const sentences = [
-    sentence('city.summary.level', {
+    sentence(page.pm25Source === 'blend' ? 'city.summary.levelBlend' : 'city.summary.level', {
       city: page.name,
       date: page.date,
       pm25: page.pm25,

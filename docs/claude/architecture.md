@@ -421,8 +421,10 @@ GET /api/v1/cities
 GET /api/v1/cities/:slug
   A city's air quality for the newest complete Bangkok day (lib/latestDate.ts, the same as
   /latest-date): CityPage in packages/types/src/city.ts. A city's stations are those within 20 km of
-  its centre (lib/cityStations.ts). pm25 = the median of the stations' daily means (a station has one
-  reading per Bangkok day), to one decimal, null when none reported; stationCount = how many did.
+  its centre (lib/cityStations.ts). pm25 = the date's entry of the trend (below): the blend day when
+  the hourly blends cover it, otherwise the median of the stations' daily means (a station has one
+  reading per Bangkok day); pm25Source says which ('blend' | 'stations'), and the summary sentence
+  and meta text name it. To one decimal, null when neither has a value; stationCount = as the trend.
   trend = the 7 days up to date: per Bangkok day the mean of its hourly blends (city_pm25_hourly,
   cityDaysFromHours in lib/cityBlend.ts; the stations' median mean when the safety rule raises the
   band), or the station median when fewer than 18 hours are stored; nearby = cities within 250 km,
