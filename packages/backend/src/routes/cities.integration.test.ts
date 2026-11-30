@@ -211,10 +211,14 @@ describe('GET /api/v1/cities against a real database', () => {
         pm25,
         sensor_id: 1,
       });
+      // 6 hours or more each, so none is left out as sporadic
+      const history = (stationId: string, fromHoursAgo: number) =>
+        Array.from({ length: 6 }, (_, i) => hourly(stationId, fromHoursAgo + i, 20));
       await seed('station_readings_hourly', [
+        ...history('near', 2),
         hourly('near', 1, 22),
         hourly('near', 0, 25),
-        hourly('mid', 3, 60), // older than 2 h
+        ...history('mid', 3), // its latest, 3 h ago, is older than 2 h
         hourly('too-far', 0, 99), // outside the footprint
       ]);
 

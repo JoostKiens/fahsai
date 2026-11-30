@@ -10,12 +10,22 @@ describe('supabaseCityBlendSource against a real database', () => {
     await clearTables();
     await seed(
       'stations',
-      ['on-hour', 'off-hour', 'twice', 'early', 'late'].map((id) => ({ id, name: id })),
+      ['on-hour', 'off-hour', 'twice', 'early', 'late', 'sporadic'].map((id) => ({ id, name: id })),
     );
   });
 
   it('takes each station’s newest reading in the hour ending at validAt', async () => {
+    // 6 earlier hours (05:00 to 10:00) each, so none is left out as sporadic
+    const history = ['on-hour', 'off-hour', 'twice', 'early', 'late'].flatMap((id, i) =>
+      Array.from({ length: 6 }, (_, h) => ({
+        station_id: id,
+        measured_at: `2026-11-24T${String(5 + h).padStart(2, '0')}:00:00Z`,
+        pm25: 1,
+        sensor_id: i + 1,
+      })),
+    );
     await seed('station_readings_hourly', [
+      ...history,
       { station_id: 'on-hour', measured_at: '2026-11-24T12:00:00Z', pm25: 10, sensor_id: 1 },
       // a stamp that is not on the hour still counts for its hour
       { station_id: 'off-hour', measured_at: '2026-11-24T11:38:00Z', pm25: 20, sensor_id: 2 },
@@ -24,10 +34,12 @@ describe('supabaseCityBlendSource against a real database', () => {
       // the window is (11:00, 12:00]
       { station_id: 'early', measured_at: '2026-11-24T11:00:00Z', pm25: 40, sensor_id: 4 },
       { station_id: 'late', measured_at: '2026-11-24T12:01:00Z', pm25: 50, sensor_id: 5 },
+      // in the hour, but with no other hour in the last 24
+      { station_id: 'sporadic', measured_at: '2026-11-24T12:00:00Z', pm25: 123, sensor_id: 6 },
     ]);
 
     const values = await supabaseCityBlendSource.stationValues(
-      ['on-hour', 'off-hour', 'twice', 'early', 'late'],
+      ['on-hour', 'off-hour', 'twice', 'early', 'late', 'sporadic'],
       VALID_AT,
     );
 
