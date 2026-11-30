@@ -2,8 +2,8 @@ import type { CityDrivers, CityStationDay } from '@thailand-aq/types';
 import type { ScientificContext } from './buildScientificContext.js';
 
 /**
- * The station whose reading says most about the city: the one closest to the city figure, so an
- * outlier does not stand for it. The stations come nearest first, so a tie goes to the nearest.
+ * The station whose reading says most about the city: the one closest to the stations' median, so
+ * an outlier does not stand for it. The stations come nearest first, so a tie goes to the nearest.
  * Null when none reported.
  */
 export function pickRepresentativeStation(

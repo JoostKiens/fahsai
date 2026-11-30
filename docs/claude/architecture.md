@@ -421,11 +421,15 @@ GET /api/v1/cities
 GET /api/v1/cities/:slug
   A city's air quality for the newest complete Bangkok day (lib/latestDate.ts, the same as
   /latest-date): CityPage in packages/types/src/city.ts. A city's stations are those within 20 km of
-  its centre (lib/cityStations.ts). pm25 = the median of the stations' daily means (a station has one
-  reading per Bangkok day), a whole number, null when none reported; stationCount = how many did.
-  trend = the 7 days up to date; nearby = cities within 250 km, nearest first, with their figure
-  for the same day; whoMultiple = pm25 / 15 (WHO 24 h guideline). drivers comes from the context of
-  the reporting station closest to the city figure (computeScientificContext, in-process): wind,
+  its centre (lib/cityStations.ts). pm25 = the date's entry of the trend (below): the blend day when
+  the hourly blends cover it, otherwise the median of the stations' daily means (a station has one
+  reading per Bangkok day); pm25Source says which ('blend' | 'stations'), and the summary sentence
+  and meta text name it. To one decimal, null when neither has a value; stationCount = as the trend.
+  trend = the 7 days up to date: per Bangkok day the mean of its hourly blends (city_pm25_hourly,
+  cityDaysFromHours in lib/cityBlend.ts; the stations' median mean when the safety rule raises the
+  band), or the station median when fewer than 18 hours are stored; nearby = cities within 250 km,
+  nearest first, with their figure for the same day; whoMultiple = pm25 / 15 (WHO 24 h guideline). drivers comes from the context of
+  the reporting station closest to the stations' median (computeScientificContext, in-process): wind,
   fires along the path (null when the path left the data area, see transport.trajectory.leftDataArea,
   or when the fire data could not be read, transport.fire.dataAvailable false),
   the seasonal baseline category, plus the CAMS value for the current hour over the city footprint (city_cams_hourly, lib/fetchCityCams.ts); it is

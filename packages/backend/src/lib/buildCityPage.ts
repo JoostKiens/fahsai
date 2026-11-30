@@ -14,6 +14,7 @@ import { CITIES, findCity, type CityDef } from '../data/cities.js';
 import { bangkokDateString, bangkokMidnightIso, bangkokMidnightUtcMs } from '../utils/bkkDate.js';
 import { fetchAllPages } from '../utils/backfill.js';
 import { haversineKm } from '../utils/geo.js';
+import { offsetDate } from '../utils/trajectory.js';
 import { AppError } from './app-error.js';
 import { fetchCityCamsAt } from './fetchCityCams.js';
 import { computeScientificContext } from './computeScientificContext.js';
@@ -24,13 +25,16 @@ import {
   lastDays,
   stationDayMeans,
   whoMultiple,
+  withHourlyDays,
   type Reading,
 } from './cityAggregate.js';
+import { cityDaysFromHours } from './cityBlend.js';
 import { cityPageCacheKey } from './cityPageCacheKey.js';
 import { citySummary } from './citySummary.js';
 import type { StationNearCity } from './cityStations.js';
 import {
   fetchCityForecast,
+  fetchCityHours,
   fetchCityNow,
   fetchMeasuredStations,
   fetchNewestBlend,
@@ -97,21 +101,23 @@ function nearbyCandidates(city: CityDef): CityDef[] {
     .map(({ other }) => other);
 }
 
-// The candidates' figures for one day, from one readings query.
+// The candidates' figures for one day, as each city's own page gives it: the blend day when the
+// hourly blends cover it, otherwise the stations' median from one readings query.
 async function nearbyCities(candidates: CityDef[], date: string): Promise<CityNearby[]> {
   if (candidates.length === 0) return [];
   const stationsByCity = await Promise.all(
     candidates.map(async (candidate) => ({
       candidate,
       near: await fetchCityStations(candidate),
+      blendDays: (await buildHourlyTrendDays(candidate.slug, [date])).days,
     })),
   );
   const ids = [...new Set(stationsByCity.flatMap(({ near }) => near.map((station) => station.id)))];
   const means = stationDayMeans(await fetchReadings(ids, date, date));
-  return stationsByCity.map(({ candidate, near }) => ({
+  return stationsByCity.map(({ candidate, near, blendDays }) => ({
     slug: candidate.slug,
     name: candidate.name,
-    pm25: cityDay(near, means, date).pm25,
+    pm25: blendDays.get(date)?.pm25 ?? cityDay(near, means, date).pm25,
   }));
 }
 
@@ -198,6 +204,22 @@ async function buildNow(
   }
 }
 
+// The trend days the hourly blends cover. A failure leaves only the trend on the station days, with
+// `complete` false so the page is kept for a minute only.
+async function buildHourlyTrendDays(
+  slug: string,
+  dates: string[],
+): Promise<{ days: Map<string, { pm25: number; stationCount: number }>; complete: boolean }> {
+  const since = bangkokMidnightIso(dates[0]);
+  const until = bangkokMidnightIso(offsetDate(dates[dates.length - 1], 1));
+  try {
+    return { days: cityDaysFromHours(await fetchCityHours(slug, since, until)), complete: true };
+  } catch (err) {
+    logger.warn({ err, slug }, 'city page: no hourly trend');
+    return { days: new Map(), complete: false };
+  }
+}
+
 // Requests that arrive together for the same page share one build (per process).
 const inFlight = new Map<string, Promise<CityPage>>();
 
@@ -242,17 +264,22 @@ export async function buildCityPage(
     );
     const day = cityDay(near, means, date);
     // neither needs the other
-    const [{ drivers, complete }, nearby, hourly] = await Promise.all([
+    const [{ drivers, complete }, nearby, hourly, hourlyTrend] = await Promise.all([
       buildDrivers(city, day, date, now, driversDeadlineMs),
       nearbyCities(nearbyCandidates(city), date),
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
+      buildHourlyTrendDays(city.slug, dates),
     ]);
+    // the day's figure from the same series as its bar in the trend
+    const blendDay = hourlyTrend.days.get(date);
+    const dayFigure = blendDay ?? { pm25: day.pm25, stationCount: day.stationCount };
     const headline = {
       name: city.name,
       date,
-      pm25: day.pm25,
-      stationCount: day.stationCount,
-      whoMultiple: whoMultiple(day.pm25),
+      pm25: dayFigure.pm25,
+      pm25Source: blendDay === undefined ? ('stations' as const) : ('blend' as const),
+      stationCount: dayFigure.stationCount,
+      whoMultiple: whoMultiple(dayFigure.pm25),
       drivers,
     };
 
@@ -266,12 +293,16 @@ export async function buildCityPage(
       radiusKm: city.radiusKm,
       date,
       pm25: headline.pm25,
+      pm25Source: headline.pm25Source,
       stationCount: headline.stationCount,
       stations: day.stations,
-      trend: cityTrend(
-        near.map((station) => station.id),
-        means,
-        dates,
+      trend: withHourlyDays(
+        cityTrend(
+          near.map((station) => station.id),
+          means,
+          dates,
+        ),
+        hourlyTrend.days,
       ),
       drivers,
       summary: citySummary(headline),
@@ -284,7 +315,10 @@ export async function buildCityPage(
     // awaited: the hourly job's warm-up (refreshCityPages.ts) relies on the page being cached once
     // this answers; cacheSet never throws
     await cacheSet(cacheKey, page, {
-      ex: complete && hourly.complete ? CITY_CACHE_TTL_SECONDS : DEGRADED_CACHE_TTL_SECONDS,
+      ex:
+        complete && hourly.complete && hourlyTrend.complete
+          ? CITY_CACHE_TTL_SECONDS
+          : DEGRADED_CACHE_TTL_SECONDS,
     });
     return page;
   })().finally(() => inFlight.delete(cacheKey));

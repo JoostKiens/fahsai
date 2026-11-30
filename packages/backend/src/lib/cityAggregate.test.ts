@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   cityDay,
   cityTrend,
+  withHourlyDays,
   lastDays,
   stationDayMeans,
   whoMultiple,
@@ -102,6 +103,25 @@ describe('cityTrend', () => {
       { date: '2026-11-03', pm25: null, stationCount: 0 },
       { date: '2026-11-04', pm25: 40, stationCount: 1 },
     ]);
+  });
+});
+
+describe('withHourlyDays', () => {
+  const trend = [
+    { date: '2026-11-02', pm25: 12, stationCount: 2 },
+    { date: '2026-11-03', pm25: null, stationCount: 0 },
+  ];
+
+  it('takes a day the hourly blends cover from them', () => {
+    const days = new Map([['2026-11-03', { pm25: 40.5, stationCount: 4 }]]);
+    expect(withHourlyDays(trend, days)).toEqual([
+      trend[0],
+      { date: '2026-11-03', pm25: 40.5, stationCount: 4 },
+    ]);
+  });
+
+  it('keeps the station trend without hourly days', () => {
+    expect(withHourlyDays(trend, new Map())).toEqual(trend);
   });
 });
 

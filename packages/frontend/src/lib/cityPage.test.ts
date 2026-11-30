@@ -132,6 +132,15 @@ describe('cityMeta', () => {
     expect(meta.canonical).toBe('https://fahsai.fyi/city/chiang-mai');
   });
 
+  it('names the hourly estimates, not a station median, on a day the blends cover', () => {
+    const meta = cityMeta({ ...PAGE, pm25Source: 'blend' }, t);
+
+    expect(meta.description).toContain(
+      'hourly estimates that combine ground stations with the CAMS model',
+    );
+    expect(meta.description).not.toContain('median');
+  });
+
   it('does not say "today": the data is for the newest complete day, which can be yesterday', () => {
     const meta = cityMeta(PAGE, t);
 
@@ -296,6 +305,17 @@ describe('summaryHtml', () => {
     const [html] = summaryHtml(page, t, null);
 
     expect(html).toContain('date=<time datetime="2026-11-03">3 Nov 2026</time>');
+    expect(html).toContain('category=pcd.excellent');
+  });
+
+  it('bands the figure of the blend sentence too', () => {
+    const page = {
+      ...PAGE,
+      summary: [sentence('city.summary.levelBlend', { date: '2026-11-03', pm25: 11 })],
+    };
+
+    const [html] = summaryHtml(page, t, null);
+
     expect(html).toContain('category=pcd.excellent');
   });
 

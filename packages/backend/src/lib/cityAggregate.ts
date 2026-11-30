@@ -83,6 +83,17 @@ export function cityTrend(
   return dates.map((date) => ({ date, ...dayFigure(stationIds, means, date) }));
 }
 
+/** The trend with each day the hourly blends cover (cityDaysFromHours) taken from them instead. */
+export function withHourlyDays(
+  trend: CityTrendDay[],
+  hourlyDays: ReadonlyMap<string, { pm25: number; stationCount: number }>,
+): CityTrendDay[] {
+  return trend.map((day) => {
+    const hourly = hourlyDays.get(day.date);
+    return hourly === undefined ? day : { date: day.date, ...hourly };
+  });
+}
+
 /** How many times the WHO 24-hour guideline a PM2.5 value is, to one decimal. */
 export function whoMultiple(pm25: number | null): number | null {
   return pm25 === null ? null : oneDecimal(pm25 / WHO_PM25_24H_UGM3);

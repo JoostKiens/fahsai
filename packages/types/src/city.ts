@@ -17,8 +17,15 @@ export interface CityStationDay {
 
 export interface CityTrendDay {
   date: string;
-  /** The median of the stations' daily means, null when no station reported that day */
+  /**
+   * The mean of the day's hourly blends when at least 18 hours are stored; otherwise the median of
+   * the stations' daily means. Null when neither has a value that day
+   */
   pm25: number | null;
+  /**
+   * Station days: the stations that reported. Hourly days: the most stations any hour's blend used,
+   * after co-located stations are merged and outliers dropped (always at least 1)
+   */
   stationCount: number;
 }
 
@@ -107,6 +114,8 @@ export interface CityStationHour {
   measuredAt: string;
 }
 
+export type CityPm25Source = 'blend' | 'stations';
+
 export interface CityPage extends CityListItem {
   lat: number;
   lng: number;
@@ -116,8 +125,14 @@ export interface CityPage extends CityListItem {
   radiusKm: number;
   /** The Bangkok day all figures are for (the newest complete day) */
   date: string;
-  /** The median of the stations' daily means, rounded; null when no station reported */
+  /**
+   * The day's figure, as in the trend: the mean of the day's hourly blends when at least 18 hours are
+   * stored, otherwise the median of the stations' daily means; null when neither has a value
+   */
   pm25: number | null;
+  /** Where pm25 comes from; absent on pages built before it existed, which were all 'stations' */
+  pm25Source?: CityPm25Source;
+  /** As CityTrendDay.stationCount for the same day */
   stationCount: number;
   stations: CityStationDay[];
   /** The seven days up to and including `date`, oldest first */

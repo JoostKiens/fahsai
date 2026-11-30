@@ -24,9 +24,13 @@ const CityStationDaySchema = Type.Object({
 const CityTrendDaySchema = Type.Object({
   date: DateString,
   pm25: Type.Union([Type.Number(), Type.Null()], {
-    description: 'The median of the stations’ daily means; null when no station reported.',
+    description:
+      'The mean of the day’s hourly blends when at least 18 hours are stored, otherwise the median of the stations’ daily means; null when neither has a value.',
   }),
-  stationCount: Type.Number(),
+  stationCount: Type.Number({
+    description:
+      'Station days: the stations that reported. Hourly days: the most stations any hour’s blend used.',
+  }),
 });
 
 const CityDriversSchema = Type.Object({
@@ -128,9 +132,14 @@ export const CityPageSchema = Type.Object({
   date: DateString,
   pm25: Type.Union([Type.Number(), Type.Null()], {
     description:
-      'The median of the stations’ daily means, to one decimal (µg/m³); null when no station reported.',
+      'The day’s figure, as in the trend: the mean of the hourly blends, or the median of the stations’ daily means (pm25Source), to one decimal (µg/m³); null when neither has a value.',
   }),
-  stationCount: Type.Number({ description: 'The stations that reported that day.' }),
+  pm25Source: Type.Optional(
+    Type.Union([Type.Literal('blend'), Type.Literal('stations')], {
+      description: 'Where pm25 comes from: the hourly blends, or the stations’ daily means.',
+    }),
+  ),
+  stationCount: Type.Number({ description: 'As the trend’s stationCount for the same day.' }),
   stations: Type.Array(CityStationDaySchema, {
     description: 'Every station of the city, nearest first.',
   }),

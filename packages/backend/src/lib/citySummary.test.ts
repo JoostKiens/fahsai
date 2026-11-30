@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import type { CityDrivers, CityPage } from '@thailand-aq/types';
 import { citySummary } from './citySummary.js';
 
-type Input = Pick<CityPage, 'name' | 'date' | 'pm25' | 'stationCount' | 'whoMultiple' | 'drivers'>;
+type Input = Pick<
+  CityPage,
+  'name' | 'date' | 'pm25' | 'pm25Source' | 'stationCount' | 'whoMultiple' | 'drivers'
+>;
 
 const DRIVERS: CityDrivers = {
   originInDataArea: true,
@@ -38,6 +41,10 @@ describe('citySummary', () => {
       key: 'city.summary.level',
       params: { city: 'Chiang Mai', date: '2026-11-03', pm25: 27, count: 3, multiple: 1.8 },
     });
+  });
+
+  it('names the blend as the source on a day the hourly blends cover', () => {
+    expect(citySummary(page({ pm25Source: 'blend' }))[0].key).toBe('city.summary.levelBlend');
   });
 
   it('says only the level when there are no drivers', () => {

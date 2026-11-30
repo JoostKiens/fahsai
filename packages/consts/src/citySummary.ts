@@ -4,6 +4,7 @@
  */
 export const CITY_SENTENCE_KEYS = [
   'city.summary.level',
+  'city.summary.levelBlend',
   'city.summary.fires',
   'city.summary.noFires',
   'city.summary.outsideArea',
