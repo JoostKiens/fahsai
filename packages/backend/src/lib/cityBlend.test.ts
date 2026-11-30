@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   blendCityValue,
+  cityDaysFromHours,
   cityRollingValue,
   mergeCoLocated,
   MIN_ROLLING_HOURS,
@@ -182,5 +183,50 @@ describe('blendCityValue with two disagreeing stations', () => {
     expect(blendCityValue([station(30, 0.01), station(25, 0.05)], 20)?.excludedStationIds).toEqual(
       [],
     );
+  });
+});
+
+describe('cityDaysFromHours', () => {
+  // Bangkok is UTC+7: 2026-11-27 00:00 BKK is 2026-11-26 17:00Z
+  const BKK_MIDNIGHT_MS = Date.parse('2026-11-26T17:00:00Z');
+  const HOUR_MS = 3_600_000;
+  // the hourly blend that ends `n` hours after Bangkok midnight of 27 Nov
+  const hourEnding = (n: number, pm25: number, stationMedian: number | null = null) => ({
+    validAt: new Date(BKK_MIDNIGHT_MS + n * HOUR_MS).toISOString(),
+    pm25,
+    stationMedian,
+    stationCount: 3,
+  });
+  const fullDay = (pm25: number, stationMedian: number | null = null) =>
+    Array.from({ length: 24 }, (_, i) => hourEnding(i + 1, pm25, stationMedian));
+
+  it('gives a day the mean of its hourly blends', () => {
+    expect(cityDaysFromHours(fullDay(30.04)).get('2026-11-27')).toEqual({
+      pm25: 30,
+      stationCount: 3,
+    });
+  });
+
+  it('leaves out a day with fewer than MIN_ROLLING_HOURS hours', () => {
+    expect(cityDaysFromHours(fullDay(30).slice(0, MIN_ROLLING_HOURS - 1)).size).toBe(0);
+  });
+
+  it('counts the hour ending at midnight for the day before', () => {
+    const days = cityDaysFromHours([hourEnding(0, 99), ...fullDay(30)]);
+    expect(days.get('2026-11-27')?.pm25).toBe(30);
+  });
+
+  it("shows the stations' median on a day the safety rule raises", () => {
+    // blend mean 30 is Moderate; station median mean 60 is Unhealthy
+    expect(cityDaysFromHours(fullDay(30, 60)).get('2026-11-27')?.pm25).toBe(60);
+  });
+
+  it('takes the most stations any hour of the day had', () => {
+    const hours = fullDay(30).map((h, i) => ({ ...h, stationCount: i === 5 ? 7 : 2 }));
+    expect(cityDaysFromHours(hours).get('2026-11-27')?.stationCount).toBe(7);
+  });
+
+  it('gives no days without hours', () => {
+    expect(cityDaysFromHours([]).size).toBe(0);
   });
 });
