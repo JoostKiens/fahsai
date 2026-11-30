@@ -1,35 +1,38 @@
-import type { CityListItem } from '@thailand-aq/types';
-import { CITIES_URL, fetchCityPage } from '@/lib/cityPage';
-import { fetchCityList } from '@/lib/sitemap';
+import type { CityIndexItem } from '@thailand-aq/types';
+import { CITIES_URL } from '@/lib/cityPage';
+import { fetchApi, type FetchOptions } from '@/lib/serverFetch';
 import { SITE } from '@/lib/site';
-import type { FetchOptions } from '@/lib/serverFetch';
 import type { i18n } from 'i18next';
 
-export interface CityIndexEntry extends CityListItem {
-  /** The city's latest figure; null when no station reported or its page could not be read */
-  pm25: number | null;
-}
-
 /**
- * The cities with their latest figure, for the list of cities; null when the list itself cannot be
- * read. `complete` is false when a city's page could not be read, so the caller can keep the
- * answer out of the cache. A city with no reading yet is still complete. The figures come from each city's page (the API caches them), one request per city, so a
- * list of a few dozen cities wants the API to send the figure with the list instead.
+ * The cities with the figure each page headlines, for the list of cities, from one request; null
+ * when the list cannot be read. `complete` is false when the API could not read a city's figure, so
+ * the caller can keep the answer out of the cache. A city with no reading yet is still complete.
  */
 export async function fetchCityIndex(options: FetchOptions = {}): Promise<{
-  cities: CityIndexEntry[];
+  cities: CityIndexItem[];
   complete: boolean;
 } | null> {
-  const cities = await fetchCityList(options);
-  if (!cities) return null;
-  const results = await Promise.all(cities.map((city) => fetchCityPage(city.slug, options)));
-  return {
-    cities: cities.map((city, i) => {
-      const result = results[i];
-      return { ...city, pm25: result.status === 'ok' ? result.page.pm25 : null };
-    }),
-    complete: results.every((result) => result.status === 'ok'),
-  };
+  const answer = await fetchApi('/cities', options);
+  const body = answer?.ok ? (answer.body as { data?: unknown; complete?: unknown } | null) : null;
+  const data = body?.data;
+  if (!Array.isArray(data) || !data.every(isCityIndexItem)) return null;
+  return { cities: data, complete: body?.complete === true };
+}
+
+function isNumberOrNull(value: unknown): value is number | null {
+  return value === null || typeof value === 'number';
+}
+
+function isCityIndexItem(value: unknown): value is CityIndexItem {
+  const item = value as Partial<Record<keyof CityIndexItem, unknown>> | null;
+  return (
+    typeof item?.slug === 'string' &&
+    typeof item.name === 'string' &&
+    typeof item.country === 'string' &&
+    isNumberOrNull(item.pm25) &&
+    isNumberOrNull(item.band)
+  );
 }
 
 /** Structured data for the list of cities: the trail from Fahsai. */

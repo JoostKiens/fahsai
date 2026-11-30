@@ -4,76 +4,51 @@ import { createI18n } from '@/i18n-instance';
 import { cityIndexJsonLd, fetchCityIndex } from './cityIndex';
 
 const LIST = [
-  { slug: 'bangkok', name: 'Bangkok', country: 'TH' },
-  { slug: 'lampang', name: 'Lampang', country: 'TH' },
+  { slug: 'bangkok', name: 'Bangkok', country: 'TH', pm25: 22, band: 1 },
+  { slug: 'lampang', name: 'Lampang', country: 'TH', pm25: null, band: null },
 ];
 
-function page(slug: string, pm25: number | null) {
-  return {
-    slug,
-    name: slug,
-    country: 'TH',
-    lat: 1,
-    lng: 2,
-    zoom: 9,
-    radiusKm: 20,
-    date: '2026-11-04',
-    pm25,
-    stationCount: 1,
-    stations: [],
-    trend: [],
-    drivers: null,
-    summary: [],
-    nearby: [],
-    whoMultiple: null,
-    now: null,
-    measured: [],
-    forecast: null,
-  };
-}
-
-function fakeFetch(answers: Record<string, () => Response>) {
-  return vi.fn<typeof fetch>((input) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const key = Object.keys(answers).find((k) => url.endsWith(k));
-    return Promise.resolve(key ? answers[key]() : new Response(null, { status: 500 }));
-  });
+function fakeFetch(answer: () => Response) {
+  return vi.fn<typeof fetch>(() => Promise.resolve(answer()));
 }
 
 describe('fetchCityIndex', () => {
-  it('gives each city its latest figure', async () => {
-    const fetchFn = fakeFetch({
-      '/cities': () => Response.json({ data: LIST }),
-      '/cities/bangkok': () => Response.json(page('bangkok', 22)),
-      '/cities/lampang': () => Response.json(page('lampang', null)),
-    });
+  it('gives each city its figure and band from one request', async () => {
+    const fetchFn = fakeFetch(() => Response.json({ data: LIST, complete: true }));
 
-    expect(await fetchCityIndex({ fetchFn })).toEqual({
-      cities: [
-        { ...LIST[0], pm25: 22 },
-        { ...LIST[1], pm25: null },
-      ],
-      complete: true,
-    });
+    expect(await fetchCityIndex({ fetchFn })).toEqual({ cities: LIST, complete: true });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a city whose page cannot be read, without a figure', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const fetchFn = fakeFetch({
-      '/cities': () => Response.json({ data: LIST }),
-      '/cities/bangkok': () => Response.json(page('bangkok', 22)),
-    });
+  it('is incomplete when the API could not read a figure', async () => {
+    const fetchFn = fakeFetch(() => Response.json({ data: LIST, complete: false }));
 
-    const index = await fetchCityIndex({ fetchFn });
+    expect((await fetchCityIndex({ fetchFn }))?.complete).toBe(false);
+  });
 
-    expect(index?.cities.map((c) => c.pm25)).toEqual([22, null]);
-    expect(index?.complete).toBe(false);
+  it('is incomplete when the API does not say it is complete', async () => {
+    const fetchFn = fakeFetch(() => Response.json({ data: LIST }));
+
+    expect((await fetchCityIndex({ fetchFn }))?.complete).toBe(false);
+  });
+
+  it('is null when a city has no figure field', async () => {
+    const fetchFn = fakeFetch(() =>
+      Response.json({
+        data: [{ slug: 'bangkok', name: 'Bangkok', country: 'TH' }],
+        complete: true,
+      }),
+    );
+
+    expect(await fetchCityIndex({ fetchFn })).toBeNull();
   });
 
   it('is null when the list cannot be read', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    expect(await fetchCityIndex({ fetchFn: fakeFetch({}) })).toBeNull();
+    expect(
+      await fetchCityIndex({ fetchFn: fakeFetch(() => new Response(null, { status: 500 })) }),
+    ).toBeNull();
   });
 });
 
