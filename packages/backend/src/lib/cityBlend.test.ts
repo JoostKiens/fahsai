@@ -114,19 +114,21 @@ describe('cityRollingValue', () => {
 describe('withoutFaultyOfPair', () => {
   const pm25s = (stations: { pm25: number }[]) => stations.map((s) => s.pm25);
 
-  it('drops the station CAMS disagrees with most when each is an outlier of the other', () => {
+  it('drops the station CAMS disagrees with most when the two disagree', () => {
     // Lampang, 30 Nov 12:00Z: a sporadic school sensor beside Mae Moh, CAMS 12.6
     expect(pm25s(withoutFaultyOfPair([{ pm25: 123 }, { pm25: 21.8 }], 12.6))).toEqual([21.8]);
     expect(pm25s(withoutFaultyOfPair([{ pm25: 21.8 }, { pm25: 123 }], 100))).toEqual([123]);
   });
 
-  it('keeps both when each is an outlier of the other and CAMS has no value', () => {
-    expect(pm25s(withoutFaultyOfPair([{ pm25: 123 }, { pm25: 21.8 }], null))).toEqual([123, 21.8]);
+  it('lets CAMS decide when only one of the two fails the test', () => {
+    // 90 / 40 = 2.25 fails the test; 40 / 90 = 0.44 does not. CAMS backs the 90.
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 90 }, { pm25: 40 }], 90))).toEqual([90]);
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 90 }, { pm25: 40 }], 40))).toEqual([40]);
   });
 
-  it('drops the only station that is an outlier of the other, whatever CAMS says', () => {
-    // 90 / 40 = 2.25: the high one is an outlier; 40 / 90 = 0.44 is not
-    expect(pm25s(withoutFaultyOfPair([{ pm25: 90 }, { pm25: 40 }], 90))).toEqual([40]);
+  it('keeps both when the two disagree and CAMS has no value', () => {
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 123 }, { pm25: 21.8 }], null))).toEqual([123, 21.8]);
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 90 }, { pm25: 40 }], null))).toEqual([90, 40]);
   });
 
   it('keeps both when they differ by less than 20', () => {

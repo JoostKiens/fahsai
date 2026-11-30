@@ -204,9 +204,9 @@ station-readings-hourly — hourly  (45 * * * *)  latest hourly PM2.5 of every f
                                                 hour (and its run_at). Station weight
                                                 n / (n + 2). Left out: a station with fewer than
                                                 6 of the last 24 hours (lib/regularStations.ts),
-                                                and of exactly 2 stations, one that fails
-                                                explain's strong-outlier test against the other
-                                                (both fail: the one further from CAMS). A
+                                                and of exactly 2 stations that disagree
+                                                (explain's strong-outlier test, either way), the
+                                                one further from CAMS; none without CAMS. A
                                                 location that errors (any status)
                                                 counts as failed; 5 in a row stop the ingest. Blends
                                                 even after a bad ingest, then exits non-zero above

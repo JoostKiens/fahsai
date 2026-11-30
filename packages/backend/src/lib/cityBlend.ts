@@ -72,10 +72,10 @@ export function blendCityValue(
 }
 
 /**
- * With exactly two stations, withoutOutliers cannot judge (it needs three), so explain's
- * strong-outlier test is applied to each against the other. A station that is an outlier of the
- * other is left out. When each is an outlier of the other, the one further from CAMS (by ratio)
- * is; without CAMS both stay, as there is nothing to tell them apart.
+ * With exactly two stations, withoutOutliers cannot judge (it needs three). Explain's
+ * strong-outlier test, applied each way, says whether the two disagree, but not which one is
+ * wrong: with one neighbour there is no majority. CAMS decides: the station further from it (by
+ * ratio) is left out. Without CAMS both stay.
  */
 export function withoutFaultyOfPair<T extends { pm25: number }>(
   stations: readonly T[],
@@ -83,11 +83,8 @@ export function withoutFaultyOfPair<T extends { pm25: number }>(
 ): T[] {
   if (stations.length !== 2) return [...stations];
   const [a, b] = stations;
-  const isAOff = isStrongOutlierOf(a.pm25, b.pm25);
-  const isBOff = isStrongOutlierOf(b.pm25, a.pm25);
-  if (isAOff && !isBOff) return [b];
-  if (isBOff && !isAOff) return [a];
-  if (!isAOff || camsPm25 === null || camsPm25 <= 0) return [a, b];
+  const isDisagreeing = isStrongOutlierOf(a.pm25, b.pm25) || isStrongOutlierOf(b.pm25, a.pm25);
+  if (!isDisagreeing || camsPm25 === null || camsPm25 <= 0) return [a, b];
   const offCams = (s: T) => Math.abs(Math.log(s.pm25 / camsPm25));
   return offCams(a) > offCams(b) ? [b] : [a];
 }
