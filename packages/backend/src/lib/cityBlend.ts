@@ -1,7 +1,7 @@
 import { pcdBandIndex } from '@thailand-aq/consts';
 import { haversineKm } from '../utils/geo.js';
 import { median } from '../utils/median.js';
-import { inverseDistanceMean, withoutOutliers } from './analyzePeers.js';
+import { inverseDistanceMean, isStrongOutlierOf, withoutOutliers } from './analyzePeers.js';
 
 // Explain's co-location threshold: stations this close measure the same air.
 const CO_LOCATED_KM = 0.5;
@@ -23,7 +23,10 @@ export type CityBlend = {
   pm25: number;
   /** null when no station reported */
   stationPm25: number | null;
-  /** median of the stations (co-located ones merged), for the safety rule; null without stations */
+  /**
+   * median of the stations (co-located ones merged, a faulty one of a pair left out), for the
+   * safety rule; null without stations
+   */
   stationMedian: number | null;
   /** stations after merging co-located ones and dropping outliers */
   stationCount: number;
@@ -41,7 +44,7 @@ export function blendCityValue(
   stations: readonly StationValue[],
   camsPm25: number | null,
 ): CityBlend | null {
-  const merged = mergeCoLocated(stations);
+  const merged = withoutFaultyOfPair(mergeCoLocated(stations), camsPm25);
   const stationMedian = median(merged.map((s) => s.pm25));
   const kept = withoutOutliers(merged);
   const stationPm25 = inverseDistanceMean(
@@ -66,6 +69,27 @@ export function blendCityValue(
     stationCount,
     stationWeight,
   };
+}
+
+/**
+ * With exactly two stations, withoutOutliers cannot judge (it needs three), so explain's
+ * strong-outlier test is applied to each against the other. A station that is an outlier of the
+ * other is left out. When each is an outlier of the other, the one further from CAMS (by ratio)
+ * is; without CAMS both stay, as there is nothing to tell them apart.
+ */
+export function withoutFaultyOfPair<T extends { pm25: number }>(
+  stations: readonly T[],
+  camsPm25: number | null,
+): T[] {
+  if (stations.length !== 2) return [...stations];
+  const [a, b] = stations;
+  const isAOff = isStrongOutlierOf(a.pm25, b.pm25);
+  const isBOff = isStrongOutlierOf(b.pm25, a.pm25);
+  if (isAOff && !isBOff) return [b];
+  if (isBOff && !isAOff) return [a];
+  if (!isAOff || camsPm25 === null || camsPm25 <= 0) return [a, b];
+  const offCams = (s: T) => Math.abs(Math.log(s.pm25 / camsPm25));
+  return offCams(a) > offCams(b) ? [b] : [a];
 }
 
 /**

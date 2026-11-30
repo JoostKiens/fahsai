@@ -4,6 +4,7 @@ import {
   cityRollingValue,
   mergeCoLocated,
   MIN_ROLLING_HOURS,
+  withoutFaultyOfPair,
   type StationValue,
 } from './cityBlend.js';
 
@@ -107,5 +108,46 @@ describe('cityRollingValue', () => {
 
   it('returns null without any hours', () => {
     expect(cityRollingValue([])).toBeNull();
+  });
+});
+
+describe('withoutFaultyOfPair', () => {
+  const pm25s = (stations: { pm25: number }[]) => stations.map((s) => s.pm25);
+
+  it('drops the station CAMS disagrees with most when each is an outlier of the other', () => {
+    // Lampang, 30 Nov 12:00Z: a sporadic school sensor beside Mae Moh, CAMS 12.6
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 123 }, { pm25: 21.8 }], 12.6))).toEqual([21.8]);
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 21.8 }, { pm25: 123 }], 100))).toEqual([123]);
+  });
+
+  it('keeps both when each is an outlier of the other and CAMS has no value', () => {
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 123 }, { pm25: 21.8 }], null))).toEqual([123, 21.8]);
+  });
+
+  it('drops the only station that is an outlier of the other, whatever CAMS says', () => {
+    // 90 / 40 = 2.25: the high one is an outlier; 40 / 90 = 0.44 is not
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 90 }, { pm25: 40 }], 90))).toEqual([40]);
+  });
+
+  it('keeps both when they differ by less than 20', () => {
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 36 }, { pm25: 17 }], 10))).toEqual([36, 17]);
+  });
+
+  it('keeps both when both are below 35', () => {
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 34 }, { pm25: 5 }], 5))).toEqual([34, 5]);
+  });
+
+  it('leaves one station, or three, to the other rules', () => {
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 500 }], 10))).toEqual([500]);
+    const three = [{ pm25: 500 }, { pm25: 20 }, { pm25: 22 }];
+    expect(pm25s(withoutFaultyOfPair(three, 10))).toEqual([500, 20, 22]);
+  });
+});
+
+describe('blendCityValue with two disagreeing stations', () => {
+  it('leaves the faulty one out of the value and of the safety median', () => {
+    const blend = blendCityValue([station(123, 0.01), station(21.8, 0.05)], 12.6);
+
+    expect(blend).toMatchObject({ stationPm25: 21.8, stationMedian: 21.8, stationCount: 1 });
   });
 });
