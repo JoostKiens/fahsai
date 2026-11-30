@@ -226,6 +226,11 @@ describe('cityDaysFromHours', () => {
     expect(cityDaysFromHours(hours).get('2026-11-27')?.stationCount).toBe(7);
   });
 
+  it('leaves out a day no station took part in: CAMS alone is not shown as a measured figure', () => {
+    const hours = fullDay(30).map((h) => ({ ...h, stationMedian: null, stationCount: 0 }));
+    expect(cityDaysFromHours(hours).size).toBe(0);
+  });
+
   it('gives no days without hours', () => {
     expect(cityDaysFromHours([]).size).toBe(0);
   });

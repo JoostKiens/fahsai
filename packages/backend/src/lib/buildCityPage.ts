@@ -101,21 +101,23 @@ function nearbyCandidates(city: CityDef): CityDef[] {
     .map(({ other }) => other);
 }
 
-// The candidates' figures for one day, from one readings query.
+// The candidates' figures for one day, as each city's own page gives it: the blend day when the
+// hourly blends cover it, otherwise the stations' median from one readings query.
 async function nearbyCities(candidates: CityDef[], date: string): Promise<CityNearby[]> {
   if (candidates.length === 0) return [];
   const stationsByCity = await Promise.all(
     candidates.map(async (candidate) => ({
       candidate,
       near: await fetchCityStations(candidate),
+      blendDays: (await buildHourlyTrendDays(candidate.slug, [date])).days,
     })),
   );
   const ids = [...new Set(stationsByCity.flatMap(({ near }) => near.map((station) => station.id)))];
   const means = stationDayMeans(await fetchReadings(ids, date, date));
-  return stationsByCity.map(({ candidate, near }) => ({
+  return stationsByCity.map(({ candidate, near, blendDays }) => ({
     slug: candidate.slug,
     name: candidate.name,
-    pm25: cityDay(near, means, date).pm25,
+    pm25: blendDays.get(date)?.pm25 ?? cityDay(near, means, date).pm25,
   }));
 }
 

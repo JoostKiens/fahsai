@@ -179,7 +179,8 @@ export type CityHourOfDay = CityHour & {
  * The 7-day history from the hourly blends: per Bangkok day, the mean of its hourly blends, read as
  * cityRollingValue reads the last 24 h. On a day the safety rule raises, the day shows the mean of
  * the stations' medians, so the bar's number and colour agree. A day with fewer than
- * MIN_ROLLING_HOURS hours is left out, for the caller to fill from the station days.
+ * MIN_ROLLING_HOURS hours, or with no station in any hour (CAMS alone, a model figure that would pass
+ * for a measured one), is left out, for the caller to fill from the station days.
  */
 export function cityDaysFromHours(
   hours: readonly CityHourOfDay[],
@@ -194,13 +195,11 @@ export function cityDaysFromHours(
   const days = new Map<string, { pm25: number; stationCount: number }>();
   for (const [date, dayHours] of byDate) {
     const rolling = cityRollingValue(dayHours);
-    if (rolling === null) continue;
+    const stationCount = Math.max(...dayHours.map((h) => h.stationCount));
+    if (rolling === null || stationCount === 0) continue;
     const medians = dayHours.flatMap((h) => (h.stationMedian === null ? [] : [h.stationMedian]));
     const pm25 = rolling.isBandRaised ? mean(medians) : rolling.pm25;
-    days.set(date, {
-      pm25: Math.round(pm25 * 10) / 10,
-      stationCount: Math.max(...dayHours.map((h) => h.stationCount)),
-    });
+    days.set(date, { pm25: Math.round(pm25 * 10) / 10, stationCount });
   }
   return days;
 }

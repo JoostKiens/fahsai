@@ -202,18 +202,21 @@ describe('GET /api/v1/cities against a real database', () => {
       await seedChiangMai();
       // 2026-10-17 00:00 in Bangkok
       const midnight = Date.parse('2026-10-16T17:00:00Z');
-      await seed(
-        'city_pm25_hourly',
+      const dayOfBlends = (citySlug: string, pm25: number) =>
         Array.from({ length: 24 }, (_, i) => ({
-          city_slug: 'chiang-mai',
+          city_slug: citySlug,
           valid_at: new Date(midnight + (i + 1) * HOUR_MS).toISOString(),
-          pm25: 45,
-          station_median: 45,
+          pm25,
+          station_median: pm25,
           station_count: 4,
           station_weight: 2 / 3,
-          cams_pm25: 45,
-        })),
-      );
+          cams_pm25: pm25,
+        }));
+      // Lamphun's station reads 33; its own page would show its blend day, 60
+      await seed('city_pm25_hourly', [
+        ...dayOfBlends('chiang-mai', 45),
+        ...dayOfBlends('lamphun', 60),
+      ]);
 
       const page = (await get('/api/v1/cities/chiang-mai')).json<CityPage>();
 
@@ -225,6 +228,7 @@ describe('GET /api/v1/cities against a real database', () => {
       });
       expect(page.trend.at(-1)).toEqual({ date: DATE, pm25: 45, stationCount: 4 });
       expect(page.summary[0].key).toBe('city.summary.levelBlend');
+      expect(page.nearby[0]).toEqual({ slug: 'lamphun', name: 'Lamphun', pm25: 60 });
     });
 
     it('caches the page for the day and hour under its own key', async () => {

@@ -135,7 +135,9 @@ describe('cityMeta', () => {
   it('names the hourly estimates, not a station median, on a day the blends cover', () => {
     const meta = cityMeta({ ...PAGE, pm25Source: 'blend' }, t);
 
-    expect(meta.description).toContain('hourly estimates from ground stations and the CAMS model');
+    expect(meta.description).toContain(
+      'hourly estimates that combine ground stations with the CAMS model',
+    );
     expect(meta.description).not.toContain('median');
   });
 
@@ -393,12 +395,6 @@ describe('trendDays', () => {
       { date: '2026-11-02', pm25: 0, readingCount: 0 },
       { date: '2026-11-03', pm25: 11, readingCount: 17 },
     ]);
-  });
-
-  it('draws a day whose value came from CAMS alone', () => {
-    const page = { ...PAGE, trend: [{ date: '2026-11-02', pm25: 35, stationCount: 0 }] };
-
-    expect(trendDays(page)).toEqual([{ date: '2026-11-02', pm25: 35, readingCount: 1 }]);
   });
 });
 
