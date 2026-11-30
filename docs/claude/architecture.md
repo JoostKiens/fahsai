@@ -429,7 +429,7 @@ GET /api/v1/cities/:slug
   cityDaysFromHours in lib/cityBlend.ts; the stations' median mean when the safety rule raises the
   band), or the station median when fewer than 18 hours are stored; nearby = cities within 250 km,
   nearest first, with their figure for the same day; whoMultiple = pm25 / 15 (WHO 24 h guideline). drivers comes from the context of
-  the reporting station closest to the city figure (computeScientificContext, in-process): wind,
+  the reporting station closest to the stations' median (computeScientificContext, in-process): wind,
   fires along the path (null when the path left the data area, see transport.trajectory.leftDataArea,
   or when the fire data could not be read, transport.fire.dataAvailable false),
   the seasonal baseline category, plus the CAMS value for the current hour over the city footprint (city_cams_hourly, lib/fetchCityCams.ts); it is
