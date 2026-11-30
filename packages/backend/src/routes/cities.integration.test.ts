@@ -5,7 +5,7 @@ import { buildTestApp } from '../test/test-app.js';
 import { FULL_CONTEXT } from '../test/fixtures/scientific-context.js';
 import { buildCityPage } from '../lib/buildCityPage.js';
 import { fetchCityCamsAt } from '../lib/fetchCityCams.js';
-import { fetchCityNow } from '../lib/fetchCityNow.js';
+import { fetchCityHours, fetchCityNow } from '../lib/fetchCityNow.js';
 import { citiesRoutes } from './cities.js';
 
 const { redisGet, redisSet } = vi.hoisted(() => ({ redisGet: vi.fn(), redisSet: vi.fn() }));
@@ -30,7 +30,11 @@ vi.mock('../lib/fetchCityCams.js', async (importOriginal) => {
 
 vi.mock('../lib/fetchCityNow.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/fetchCityNow.js')>();
-  return { ...actual, fetchCityNow: vi.fn(actual.fetchCityNow) };
+  return {
+    ...actual,
+    fetchCityNow: vi.fn(actual.fetchCityNow),
+    fetchCityHours: vi.fn(actual.fetchCityHours),
+  };
 });
 
 const DATE = '2026-10-17';
@@ -89,6 +93,7 @@ describe('GET /api/v1/cities against a real database', () => {
     computeScientificContext.mockReset().mockResolvedValue(null);
     // back to the real query
     vi.mocked(fetchCityNow).mockReset();
+    vi.mocked(fetchCityHours).mockReset();
   });
 
   describe('/cities', () => {
@@ -186,7 +191,9 @@ describe('GET /api/v1/cities against a real database', () => {
       expect(fetchCityNow).not.toHaveBeenCalled();
     });
 
-    it('gives a city no figure, says the list is incomplete, and caches it for a minute when its value fails', async () => {
+    it('falls back to the day figure, says the list is incomplete, and caches it for a minute when a value fails', async () => {
+      await seed('stations', [station('near', CHIANG_MAI, 1)]);
+      await seed('station_readings', [reading('near', DATE, 45)]);
       await seed('city_pm25_hourly', lastDayOfBlends('lamphun', 30));
       vi.mocked(fetchCityNow).mockImplementation(async (slug, now) => {
         if (slug === 'chiang-mai') throw new Error('supabase down');
@@ -201,17 +208,31 @@ describe('GET /api/v1/cities against a real database', () => {
       expect(res.headers['cache-control']).toBe('no-store');
       const index = res.json<CityIndex>();
       expect(index.complete).toBe(false);
-      expect(byCity(index)['chiang-mai']).toEqual([null, null]);
+      // as its page falls back when the hourly value fails
+      expect(byCity(index)['chiang-mai']).toEqual([45, 3]);
       expect(byCity(index).lamphun).toEqual([30, 2]);
       expect(redisSet.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ ex: 60 }]);
     });
 
-    it('still lists the cities, without figures, when no day has complete data', async () => {
-      getLatestCompleteDate.mockResolvedValue(null);
+    it('says the list is incomplete when a day figure may lack its blend day', async () => {
+      await seed('stations', [station('lamphun', LAMPHUN)]);
+      await seed('station_readings', [reading('lamphun', DATE, 33)]);
+      vi.mocked(fetchCityHours).mockRejectedValue(new Error('timeout'));
 
       const index = (await get('/api/v1/cities')).json<CityIndex>();
 
-      expect(index.complete).toBe(true);
+      expect(byCity(index).lamphun).toEqual([33, 2]);
+      expect(index.complete).toBe(false);
+    });
+
+    it('still lists the cities, without figures and not to be held, when no day has complete data', async () => {
+      getLatestCompleteDate.mockResolvedValue(null);
+
+      const res = await get('/api/v1/cities');
+
+      expect(res.headers['cache-control']).toBe('no-store');
+      const index = res.json<CityIndex>();
+      expect(index.complete).toBe(false);
       expect(index.data.every((city) => city.pm25 === null && city.band === null)).toBe(true);
     });
   });

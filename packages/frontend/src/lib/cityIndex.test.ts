@@ -32,12 +32,23 @@ describe('fetchCityIndex', () => {
     expect((await fetchCityIndex({ fetchFn }))?.complete).toBe(false);
   });
 
-  it('is null when a city has no figure field', async () => {
+  it('lists the cities without figures, incomplete, from an API that sends none', async () => {
     const fetchFn = fakeFetch(() =>
       Response.json({
         data: [{ slug: 'bangkok', name: 'Bangkok', country: 'TH' }],
         complete: true,
       }),
+    );
+
+    expect(await fetchCityIndex({ fetchFn })).toEqual({
+      cities: [{ slug: 'bangkok', name: 'Bangkok', country: 'TH', pm25: null, band: null }],
+      complete: false,
+    });
+  });
+
+  it('is null when a city has no slug', async () => {
+    const fetchFn = fakeFetch(() =>
+      Response.json({ data: [{ name: 'Bangkok', country: 'TH' }], complete: true }),
     );
 
     expect(await fetchCityIndex({ fetchFn })).toBeNull();

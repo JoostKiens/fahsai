@@ -16,22 +16,31 @@ export async function fetchCityIndex(options: FetchOptions = {}): Promise<{
   const answer = await fetchApi('/cities', options);
   const body = answer?.ok ? (answer.body as { data?: unknown; complete?: unknown } | null) : null;
   const data = body?.data;
-  if (!Array.isArray(data) || !data.every(isCityIndexItem)) return null;
-  return { cities: data, complete: body?.complete === true };
+  if (!Array.isArray(data) || !data.every(isCityListItem)) return null;
+  const cities = data.map(({ slug, name, country, pm25, band }) => ({
+    slug,
+    name,
+    country,
+    pm25: typeof pm25 === 'number' ? pm25 : null,
+    band: typeof band === 'number' ? band : null,
+  }));
+  // an API from before the figures (a deploy in progress) sends none: shown, but not held
+  const hasFigures = data.every((item) => isNumberOrNull(item.pm25) && isNumberOrNull(item.band));
+  return { cities, complete: hasFigures && body?.complete === true };
 }
 
 function isNumberOrNull(value: unknown): value is number | null {
   return value === null || typeof value === 'number';
 }
 
-function isCityIndexItem(value: unknown): value is CityIndexItem {
+function isCityListItem(
+  value: unknown,
+): value is { slug: string; name: string; country: string; pm25?: unknown; band?: unknown } {
   const item = value as Partial<Record<keyof CityIndexItem, unknown>> | null;
   return (
     typeof item?.slug === 'string' &&
     typeof item.name === 'string' &&
-    typeof item.country === 'string' &&
-    isNumberOrNull(item.pm25) &&
-    isNumberOrNull(item.band)
+    typeof item.country === 'string'
   );
 }
 

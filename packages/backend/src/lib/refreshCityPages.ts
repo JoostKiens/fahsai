@@ -6,11 +6,12 @@ const REVALIDATE_TIMEOUT_MS = 15_000;
 const WARM_TIMEOUT_MS = 30_000;
 
 /**
- * Asks Vercel to rebuild each city page and then the list of cities (ISR on-demand revalidation), so
- * they show the blend just stored instead of waiting up to an hour. The new blend hour is in the API's page cache key
- * (cityPageCacheKey.ts, and cityIndexCacheKey in buildCityIndex.ts), so the API's first build after the blend is cold; it is requested first,
- * without the page's short timeout, so Vercel's rebuild finds it cached. A page that fails to
- * refresh still refreshes within the hour, so failures are logged, not thrown.
+ * Asks Vercel to rebuild each city page and then the list of cities (ISR on-demand revalidation),
+ * so they show the blend just stored instead of waiting up to an hour. The new blend hour is in the
+ * API's cache keys (cityPageCacheKey.ts, cityIndexCacheKey in buildCityIndex.ts), so the API's
+ * first build after the blend is cold; it is requested first, without the page's short timeout, so
+ * Vercel's rebuild finds it cached. A page that fails to refresh still refreshes within the hour,
+ * so failures are logged, not thrown.
  */
 export async function refreshCityPages({
   slugs,
@@ -30,6 +31,8 @@ export async function refreshCityPages({
 
   const revalidated: string[] = [];
   const failed: string[] = [];
+  // every city page reads the list, with 1.5 s to wait, so the API builds it before them
+  await warmApi('city', '/cities', fetchFn);
   // the cities, then the list of cities, which shows each city's figure
   const pages = [
     ...slugs.map((slug) => ({

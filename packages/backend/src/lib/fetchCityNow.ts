@@ -52,7 +52,10 @@ export async function fetchNewestBlend(slug: string): Promise<NewestBlend | null
     : { validAt: data.valid_at, excludedStationIds: data.excluded_station_ids ?? [] };
 }
 
-/** The newest hour any city has a blend for; null when there is none. The hourly job writes all cities in one run. */
+/**
+ * The newest hour any city has a blend for; null when there is none. The hourly job writes all
+ * cities in one run.
+ */
 export async function fetchNewestBlendHour(): Promise<string | null> {
   const { data, error } = await supabase
     .from('city_pm25_hourly')

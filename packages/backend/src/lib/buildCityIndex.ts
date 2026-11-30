@@ -12,8 +12,8 @@ import { getLatestCompleteDate } from './latestDate.js';
 import { logger } from './logger.js';
 
 /**
- * The Redis key of the city list. As cityPageCacheKey: the newest blend hour is in it because a blend
- * lands at about :50, so the warm-up after it builds a new key instead of finding the old list.
+ * The Redis key of the city list. As cityPageCacheKey: the newest blend hour is in it because a
+ * blend lands at about :50, so the warm-up after it builds a new key, not the old list.
  */
 export function cityIndexCacheKey({
   date,
@@ -75,9 +75,10 @@ async function readCityIndex(now: Date, date: string | null | undefined): Promis
       logger.warn({ err: result.reason, slug: CITIES[i].slug }, 'city list: no hourly value');
     }
   });
+  // as the page: no hourly value, or one that failed to read, falls back to the day figure
   const withoutNow = CITIES.filter((_, i) => {
     const result = results[i];
-    return result.status === 'fulfilled' && result.value === null;
+    return result.status === 'rejected' || result.value === null;
   });
   const dayFigures = await readDayFigures(withoutNow, date);
 
@@ -91,7 +92,9 @@ async function readCityIndex(now: Date, date: string | null | undefined): Promis
     return { slug, name, country, pm25, band: pm25 === null ? null : pcdBandIndex(pm25) };
   });
   const isEveryNowRead = results.every((result) => result.status === 'fulfilled');
-  return { data, complete: isEveryNowRead && dayFigures.complete };
+  // no complete day: every city page answers no_data, so the list is not held either
+  const hasCompleteDay = typeof date === 'string';
+  return { data, complete: hasCompleteDay && isEveryNowRead && dayFigures.complete };
 }
 
 // The day figure, as the page falls back to it, for the cities with no hourly value.
@@ -99,11 +102,12 @@ async function readDayFigures(
   cities: CityDef[],
   date: string | null | undefined,
 ): Promise<{ figures: Map<string, number | null>; complete: boolean }> {
-  if (cities.length === 0 || date === null) return { figures: new Map(), complete: true };
-  if (date === undefined) return { figures: new Map(), complete: false };
+  if (cities.length === 0 || typeof date !== 'string') {
+    return { figures: new Map(), complete: true };
+  }
   try {
-    const figures = await cityDayFigures(cities, date);
-    return { figures: new Map(figures.map((city) => [city.slug, city.pm25])), complete: true };
+    const { figures, complete } = await cityDayFigures(cities, date);
+    return { figures: new Map(figures.map((city) => [city.slug, city.pm25])), complete };
   } catch (err) {
     logger.warn({ err }, 'city list: no day figures');
     return { figures: new Map(), complete: false };
