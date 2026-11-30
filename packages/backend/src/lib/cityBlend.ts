@@ -12,6 +12,7 @@ const PRIOR_STATIONS = 2;
 export const MIN_ROLLING_HOURS = 18;
 
 export type StationValue = {
+  id: string;
   lat: number;
   lng: number;
   /** from the city centre */
@@ -32,6 +33,8 @@ export type CityBlend = {
   stationCount: number;
   /** share of the station value in pm25, 0 to 1 */
   stationWeight: number;
+  /** the stations left out as the faulty one of a disagreeing pair (withoutFaultyOfPair) */
+  excludedStationIds: string[];
 };
 
 /**
@@ -44,9 +47,12 @@ export function blendCityValue(
   stations: readonly StationValue[],
   camsPm25: number | null,
 ): CityBlend | null {
-  const merged = withoutFaultyOfPair(mergeCoLocated(stations), camsPm25);
+  const merged = mergeCoLocated(stations);
+  // before the pair rule: CAMS picks which of a pair goes, so it must not lower the safety median
   const stationMedian = median(merged.map((s) => s.pm25));
-  const kept = withoutOutliers(merged);
+  const paired = withoutFaultyOfPair(merged, camsPm25);
+  const excludedStationIds = merged.filter((g) => !paired.includes(g)).flatMap((g) => g.ids);
+  const kept = withoutOutliers(paired);
   const stationPm25 = inverseDistanceMean(
     kept.map((s) => ({ pm25: s.pm25, distKm: s.distanceKm })),
   );
@@ -55,10 +61,24 @@ export function blendCityValue(
   if (stationPm25 === null) {
     return camsPm25 === null
       ? null
-      : { pm25: camsPm25, stationPm25, stationMedian, stationCount, stationWeight: 0 };
+      : {
+          pm25: camsPm25,
+          stationPm25,
+          stationMedian,
+          stationCount,
+          stationWeight: 0,
+          excludedStationIds,
+        };
   }
   if (camsPm25 === null) {
-    return { pm25: stationPm25, stationPm25, stationMedian, stationCount, stationWeight: 1 };
+    return {
+      pm25: stationPm25,
+      stationPm25,
+      stationMedian,
+      stationCount,
+      stationWeight: 1,
+      excludedStationIds,
+    };
   }
 
   const stationWeight = stationCount / (stationCount + PRIOR_STATIONS);
@@ -68,6 +88,7 @@ export function blendCityValue(
     stationMedian,
     stationCount,
     stationWeight,
+    excludedStationIds,
   };
 }
 
@@ -75,7 +96,7 @@ export function blendCityValue(
  * With exactly two stations, withoutOutliers cannot judge (it needs three). Explain's
  * strong-outlier test, applied each way, says whether the two disagree, but not which one is
  * wrong: with one neighbour there is no majority. CAMS decides: the station further from it (by
- * ratio) is left out. Without CAMS both stay.
+ * ratio) is left out. Without CAMS, or when both are equally far from it, both stay.
  */
 export function withoutFaultyOfPair<T extends { pm25: number }>(
   stations: readonly T[],
@@ -86,6 +107,8 @@ export function withoutFaultyOfPair<T extends { pm25: number }>(
   const isDisagreeing = isStrongOutlierOf(a.pm25, b.pm25) || isStrongOutlierOf(b.pm25, a.pm25);
   if (!isDisagreeing || camsPm25 === null || camsPm25 <= 0) return [a, b];
   const offCams = (s: T) => Math.abs(Math.log(s.pm25 / camsPm25));
+  // equally far: nothing to tell them apart
+  if (offCams(a) === offCams(b)) return [a, b];
   return offCams(a) > offCams(b) ? [b] : [a];
 }
 
@@ -93,7 +116,9 @@ export function withoutFaultyOfPair<T extends { pm25: number }>(
  * Counts co-located stations once: each group is the stations within CO_LOCATED_KM of its nearest
  * member (nearest to the centre first), valued at their median.
  */
-export function mergeCoLocated(stations: readonly StationValue[]): StationValue[] {
+export function mergeCoLocated(
+  stations: readonly StationValue[],
+): (StationValue & { ids: string[] })[] {
   const groups: StationValue[][] = [];
   for (const station of [...stations].sort((a, b) => a.distanceKm - b.distanceKm)) {
     const group = groups.find(
@@ -105,6 +130,7 @@ export function mergeCoLocated(stations: readonly StationValue[]): StationValue[
   return groups.map((group) => ({
     ...group[0],
     pm25: median(group.map((s) => s.pm25)) ?? group[0].pm25,
+    ids: group.map((s) => s.id),
   }));
 }
 

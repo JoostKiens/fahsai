@@ -31,17 +31,25 @@ type CityHourRow = {
   cams_pm25: number | null;
 };
 
-/** When the city's newest hourly blend is for; null when it has none. */
-export async function fetchNewestBlendHour(slug: string): Promise<string | null> {
+export type NewestBlend = {
+  validAt: string;
+  /** the stations it left out as faulty; empty on rows written before they were stored */
+  excludedStationIds: string[];
+};
+
+/** The city's newest hourly blend: its hour and the stations it left out; null when it has none. */
+export async function fetchNewestBlend(slug: string): Promise<NewestBlend | null> {
   const { data, error } = await supabase
     .from('city_pm25_hourly')
-    .select('valid_at')
+    .select('valid_at, excluded_station_ids')
     .eq('city_slug', slug)
     .order('valid_at', { ascending: false })
     .limit(1)
-    .maybeSingle<{ valid_at: string }>();
+    .maybeSingle<{ valid_at: string; excluded_station_ids: string[] | null }>();
   if (error) throw new Error(`city_pm25_hourly: ${error.message}`);
-  return data?.valid_at ?? null;
+  return data === null
+    ? null
+    : { validAt: data.valid_at, excludedStationIds: data.excluded_station_ids ?? [] };
 }
 
 /** The headline value from the hourly blends of the last 24 h; null when it is too thin or old. */

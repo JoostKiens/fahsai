@@ -11,6 +11,7 @@ import {
 const CENTRE = { lat: 18.79, lng: 98.98 };
 // about 1.1 km north of the centre per 0.01 degree
 const station = (pm25: number, northDeg: number): StationValue => ({
+  id: `${pm25}@${northDeg}`,
   lat: CENTRE.lat + northDeg,
   lng: CENTRE.lng,
   distanceKm: Math.abs(northDeg) * 111.2,
@@ -25,6 +26,7 @@ describe('blendCityValue', () => {
       stationMedian: null,
       stationCount: 0,
       stationWeight: 0,
+      excludedStationIds: [],
     });
   });
 
@@ -126,6 +128,11 @@ describe('withoutFaultyOfPair', () => {
     expect(pm25s(withoutFaultyOfPair([{ pm25: 90 }, { pm25: 40 }], 40))).toEqual([40]);
   });
 
+  it('keeps both when CAMS is equally far from each', () => {
+    // 20 is half of 40, 80 twice it
+    expect(pm25s(withoutFaultyOfPair([{ pm25: 20 }, { pm25: 80 }], 40))).toEqual([20, 80]);
+  });
+
   it('keeps both when the two disagree and CAMS has no value', () => {
     expect(pm25s(withoutFaultyOfPair([{ pm25: 123 }, { pm25: 21.8 }], null))).toEqual([123, 21.8]);
     expect(pm25s(withoutFaultyOfPair([{ pm25: 90 }, { pm25: 40 }], null))).toEqual([90, 40]);
@@ -147,9 +154,33 @@ describe('withoutFaultyOfPair', () => {
 });
 
 describe('blendCityValue with two disagreeing stations', () => {
-  it('leaves the faulty one out of the value and of the safety median', () => {
+  it('leaves the faulty one out of the value, and names it', () => {
     const blend = blendCityValue([station(123, 0.01), station(21.8, 0.05)], 12.6);
 
-    expect(blend).toMatchObject({ stationPm25: 21.8, stationMedian: 21.8, stationCount: 1 });
+    expect(blend).toMatchObject({
+      stationPm25: 21.8,
+      stationCount: 1,
+      excludedStationIds: ['123@0.01'],
+    });
+  });
+
+  it('keeps the dropped station in the safety median, so CAMS cannot lower the band', () => {
+    // heavy haze, CAMS low: the pair rule drops the 150, the median still sees it
+    const blend = blendCityValue([station(150, 0.01), station(60, 0.05)], 50);
+
+    expect(blend).toMatchObject({ stationCount: 1, stationMedian: 105 });
+  });
+
+  it('names every station of a co-located group it leaves out', () => {
+    // two stations 0.1 km apart count as one group, at their median 120
+    const blend = blendCityValue([station(118, 0.01), station(122, 0.011), station(20, 0.05)], 15);
+
+    expect(blend?.excludedStationIds.sort()).toEqual(['118@0.01', '122@0.011']);
+  });
+
+  it('names no station when nothing is left out', () => {
+    expect(blendCityValue([station(30, 0.01), station(25, 0.05)], 20)?.excludedStationIds).toEqual(
+      [],
+    );
   });
 });

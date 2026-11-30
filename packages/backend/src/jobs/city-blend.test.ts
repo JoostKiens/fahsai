@@ -62,6 +62,7 @@ describe('runCityBlend', () => {
         station_weight: 1 / 3,
         cams_pm25: 30,
         cams_run_at: '2026-11-24T00:00:00.000Z',
+        excluded_station_ids: [],
       },
     ]);
   });

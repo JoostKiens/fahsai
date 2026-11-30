@@ -24,6 +24,7 @@ const blend = (citySlug: string, pm25: number, camsPm25: number | null): CityHou
   station_weight: 0.6,
   cams_pm25: camsPm25,
   cams_run_at: camsPm25 === null ? null : RUN_AT,
+  excluded_station_ids: [],
 });
 
 const hours = (count: number, pm25: number): CamsHour[] =>

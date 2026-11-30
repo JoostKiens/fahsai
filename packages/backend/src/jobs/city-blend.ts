@@ -27,6 +27,7 @@ export type CityHourRow = {
   station_weight: number;
   cams_pm25: number | null;
   cams_run_at: string | null;
+  excluded_station_ids: string[];
 };
 
 export type CityBlendSource = {
@@ -70,7 +71,9 @@ export async function runCityBlend({
     const camsPm25 = cams?.pm25 ?? null;
     const stations = city.stations.flatMap((s) => {
       const pm25 = values.get(s.id);
-      return pm25 === undefined ? [] : [{ lat: s.lat, lng: s.lng, distanceKm: s.distanceKm, pm25 }];
+      return pm25 === undefined
+        ? []
+        : [{ id: s.id, lat: s.lat, lng: s.lng, distanceKm: s.distanceKm, pm25 }];
     });
     const blend = blendCityValue(stations, camsPm25);
     if (blend === null) {
@@ -87,6 +90,7 @@ export async function runCityBlend({
       station_weight: blend.stationWeight,
       cams_pm25: camsPm25,
       cams_run_at: cams === null ? null : new Date(cams.runAt).toISOString(),
+      excluded_station_ids: blend.excludedStationIds,
     });
   }
 

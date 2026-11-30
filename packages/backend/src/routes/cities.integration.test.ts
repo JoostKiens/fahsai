@@ -244,6 +244,39 @@ describe('GET /api/v1/cities against a real database', () => {
       ]);
     });
 
+    it('leaves out of the measured list the stations the newest blend left out', async () => {
+      await seedChiangMai();
+      const thisHour = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
+      const at = (hoursAgo: number) => new Date(thisHour - hoursAgo * HOUR_MS).toISOString();
+      await seed('city_pm25_hourly', [
+        {
+          city_slug: 'chiang-mai',
+          valid_at: at(0),
+          pm25: 20,
+          station_median: 20,
+          station_count: 1,
+          station_weight: 1 / 3,
+          cams_pm25: 18,
+          excluded_station_ids: ['near'],
+        },
+      ]);
+      await seed(
+        'station_readings_hourly',
+        ['near', 'mid'].flatMap((stationId) =>
+          Array.from({ length: 6 }, (_, hoursAgo) => ({
+            station_id: stationId,
+            measured_at: at(hoursAgo),
+            pm25: 20,
+            sensor_id: 1,
+          })),
+        ),
+      );
+
+      const res = await get('/api/v1/cities/chiang-mai');
+
+      expect(res.json<CityPage>().measured.map((s) => s.id)).toEqual(['mid']);
+    });
+
     it('gives the newest forecast issued in the last 2 h', async () => {
       await seedChiangMai();
       const thisHour = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
