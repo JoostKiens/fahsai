@@ -1,6 +1,11 @@
 import pRetry from 'p-retry';
 import { supabase } from '../db/client.js';
 import { blendCityValue } from '../lib/cityBlend.js';
+import {
+  latestOfRegularStations,
+  REPORTING_WINDOW_HOURS,
+  type HourlyReading,
+} from '../lib/regularStations.js';
 import type { StationNearCity } from '../lib/cityStations.js';
 import { fetchAllPages } from '../utils/backfill.js';
 
@@ -22,10 +27,14 @@ export type CityHourRow = {
   station_weight: number;
   cams_pm25: number | null;
   cams_run_at: string | null;
+  excluded_station_ids: string[];
 };
 
 export type CityBlendSource = {
-  /** pm25 by station id: each station's newest reading in the hour ending at validAt */
+  /**
+   * pm25 by station id: each station's newest reading in the hour ending at validAt, leaving out
+   * stations too sporadic to trust (regularStations.ts)
+   */
   stationValues(stationIds: string[], validAt: Date): Promise<Map<string, number>>;
   /** the city's CAMS value at validAt and the run it came from */
   camsAt(slug: string, validAt: Date): Promise<{ pm25: number; runAt: string } | null>;
@@ -62,7 +71,9 @@ export async function runCityBlend({
     const camsPm25 = cams?.pm25 ?? null;
     const stations = city.stations.flatMap((s) => {
       const pm25 = values.get(s.id);
-      return pm25 === undefined ? [] : [{ lat: s.lat, lng: s.lng, distanceKm: s.distanceKm, pm25 }];
+      return pm25 === undefined
+        ? []
+        : [{ id: s.id, lat: s.lat, lng: s.lng, distanceKm: s.distanceKm, pm25 }];
     });
     const blend = blendCityValue(stations, camsPm25);
     if (blend === null) {
@@ -79,6 +90,7 @@ export async function runCityBlend({
       station_weight: blend.stationWeight,
       cams_pm25: camsPm25,
       cams_run_at: cams === null ? null : new Date(cams.runAt).toISOString(),
+      excluded_station_ids: blend.excludedStationIds,
     });
   }
 
@@ -90,28 +102,30 @@ export async function runCityBlend({
 export const supabaseCityBlendSource: CityBlendSource = {
   // A window, not an exact match: a stamp that is not on the hour still counts for its hour.
   async stationValues(stationIds, validAt) {
-    const from = new Date(validAt.getTime() - HOUR_MS).toISOString();
+    // the whole reporting window, so sporadic stations can be left out
+    const from = new Date(validAt.getTime() - REPORTING_WINDOW_HOURS * HOUR_MS).toISOString();
     const until = validAt.toISOString();
-    const values = new Map<string, number>();
+    const readings: HourlyReading[] = [];
     for (let i = 0; i < stationIds.length; i += STATION_ID_CHUNK) {
       const chunk = stationIds.slice(i, i + STATION_ID_CHUNK);
-      const rows = await fetchAllPages<{ station_id: string; pm25: number }>(
-        (rangeFrom, rangeTo) =>
-          supabase
-            .from('station_readings_hourly')
-            .select('station_id, pm25')
-            .in('station_id', chunk)
-            .gt('measured_at', from)
-            .lte('measured_at', until)
-            .order('station_id')
-            .order('measured_at')
-            .range(rangeFrom, rangeTo),
-        PAGE_SIZE,
+      readings.push(
+        ...(await fetchAllPages<HourlyReading>(
+          (rangeFrom, rangeTo) =>
+            supabase
+              .from('station_readings_hourly')
+              .select('station_id, pm25, measured_at')
+              .in('station_id', chunk)
+              .gt('measured_at', from)
+              .lte('measured_at', until)
+              .order('station_id')
+              .order('measured_at')
+              .range(rangeFrom, rangeTo),
+          PAGE_SIZE,
+        )),
       );
-      // ascending by time, so the last row per station is its newest
-      for (const row of rows) values.set(row.station_id, row.pm25);
     }
-    return values;
+    const latest = latestOfRegularStations(readings, { until: validAt, maxAgeMs: HOUR_MS });
+    return new Map([...latest].map(([id, { pm25 }]) => [id, pm25]));
   },
   async camsAt(slug, validAt) {
     const { data, error } = await supabase

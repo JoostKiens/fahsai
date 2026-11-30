@@ -50,13 +50,8 @@ export function analyzePeers(
 
   const peerWeightedMean = inverseDistanceMean(peerList) ?? 0;
 
-  const bothLow = latestPm25 < 35 && peerWeightedMean < 35;
   const outlierRatio = peerWeightedMean > 0 ? latestPm25 / peerWeightedMean : null;
-  const isStrongOutlier =
-    !bothLow &&
-    outlierRatio !== null &&
-    (outlierRatio >= 2.0 || outlierRatio <= 0.4) &&
-    Math.abs(latestPm25 - peerWeightedMean) >= 20;
+  const isStrongOutlier = isStrongOutlierOf(latestPm25, peerWeightedMean);
   const isHighOutlier = isStrongOutlier && outlierRatio !== null && outlierRatio >= 2.0;
 
   const nonOutlierPeers = withoutOutliers(peerList);
@@ -101,6 +96,18 @@ export function analyzePeers(
     filteredPeerMax,
     peerDistribution,
   };
+}
+
+/**
+ * Whether a station's reading is far off its peers' (distance-weighted) mean: at least 2x or at
+ * most 0.4x, and at least 20 µg/m³ apart. Never when both are below 35, where small absolute
+ * differences make large ratios. Used by explain and by the city blend.
+ */
+export function isStrongOutlierOf(pm25: number, peerMean: number): boolean {
+  if (peerMean <= 0) return false;
+  const bothLow = pm25 < 35 && peerMean < 35;
+  const ratio = pm25 / peerMean;
+  return !bothLow && (ratio >= 2.0 || ratio <= 0.4) && Math.abs(pm25 - peerMean) >= 20;
 }
 
 // Keeps readings within 0.4x–2x of the median. Returns the input unchanged when fewer than 3

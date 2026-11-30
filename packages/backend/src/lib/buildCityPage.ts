@@ -33,7 +33,7 @@ import {
   fetchCityForecast,
   fetchCityNow,
   fetchMeasuredStations,
-  fetchNewestBlendHour,
+  fetchNewestBlend,
 } from './fetchCityNow.js';
 import { fetchCityStations } from './fetchCityStations.js';
 import { getLatestCompleteDate } from './latestDate.js';
@@ -176,6 +176,7 @@ async function buildNow(
   city: CityDef,
   near: StationNearCity[],
   now: Date,
+  excludedStationIds: readonly string[],
 ): Promise<{
   now: CityNow | null;
   measured: CityStationHour[];
@@ -188,7 +189,9 @@ async function buildNow(
       fetchMeasuredStations(near, now),
       fetchCityForecast(city.slug, now),
     ]);
-    return { now: cityNow, measured, forecast, complete: true };
+    // the newest blend's left-out stations, so the list never shows one the value left out
+    const listed = measured.filter((s) => !excludedStationIds.includes(s.id));
+    return { now: cityNow, measured: listed, forecast, complete: true };
   } catch (err) {
     logger.warn({ err, slug: city.slug }, 'city page: no hourly value');
     return { now: null, measured: [], forecast: null, complete: false };
@@ -215,12 +218,12 @@ export async function buildCityPage(
     throw new AppError({ code: 'no_data', message: 'No complete day of data yet' });
 
   const now = new Date();
-  const newestBlend = await fetchNewestBlendHour(slug).catch((err: unknown) => {
+  const newestBlend = await fetchNewestBlend(slug).catch((err: unknown) => {
     // the key then changes on the hour only, as before the hourly blend existed
     logger.warn({ err, slug }, 'city page: newest blend hour not read');
     return null;
   });
-  const cacheKey = cityPageCacheKey(slug, date, { now, newestBlend });
+  const cacheKey = cityPageCacheKey(slug, date, { now, newestBlend: newestBlend?.validAt ?? null });
   const running = inFlight.get(cacheKey);
   if (running) return running;
 
@@ -242,7 +245,7 @@ export async function buildCityPage(
     const [{ drivers, complete }, nearby, hourly] = await Promise.all([
       buildDrivers(city, day, date, now, driversDeadlineMs),
       nearbyCities(nearbyCandidates(city), date),
-      buildNow(city, near, now),
+      buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
     ]);
     const headline = {
       name: city.name,

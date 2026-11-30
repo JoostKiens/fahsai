@@ -211,10 +211,14 @@ describe('GET /api/v1/cities against a real database', () => {
         pm25,
         sensor_id: 1,
       });
+      // 6 hours or more each, so none is left out as sporadic
+      const history = (stationId: string, fromHoursAgo: number) =>
+        Array.from({ length: 6 }, (_, i) => hourly(stationId, fromHoursAgo + i, 20));
       await seed('station_readings_hourly', [
+        ...history('near', 2),
         hourly('near', 1, 22),
         hourly('near', 0, 25),
-        hourly('mid', 3, 60), // older than 2 h
+        ...history('mid', 3), // its latest, 3 h ago, is older than 2 h
         hourly('too-far', 0, 99), // outside the footprint
       ]);
 
@@ -238,6 +242,39 @@ describe('GET /api/v1/cities against a real database', () => {
       expect(page.measured).toEqual([
         { id: 'near', name: 'Station near', pm25: 25, measuredAt: at(0) },
       ]);
+    });
+
+    it('leaves out of the measured list the stations the newest blend left out', async () => {
+      await seedChiangMai();
+      const thisHour = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
+      const at = (hoursAgo: number) => new Date(thisHour - hoursAgo * HOUR_MS).toISOString();
+      await seed('city_pm25_hourly', [
+        {
+          city_slug: 'chiang-mai',
+          valid_at: at(0),
+          pm25: 20,
+          station_median: 20,
+          station_count: 1,
+          station_weight: 1 / 3,
+          cams_pm25: 18,
+          excluded_station_ids: ['near'],
+        },
+      ]);
+      await seed(
+        'station_readings_hourly',
+        ['near', 'mid'].flatMap((stationId) =>
+          Array.from({ length: 6 }, (_, hoursAgo) => ({
+            station_id: stationId,
+            measured_at: at(hoursAgo),
+            pm25: 20,
+            sensor_id: 1,
+          })),
+        ),
+      );
+
+      const res = await get('/api/v1/cities/chiang-mai');
+
+      expect(res.json<CityPage>().measured.map((s) => s.id)).toEqual(['mid']);
     });
 
     it('gives the newest forecast issued in the last 2 h', async () => {

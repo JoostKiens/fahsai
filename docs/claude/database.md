@@ -228,6 +228,7 @@ create table city_pm25_hourly (
   station_weight  real         not null,  -- 0 to 1, n / (n + 2)
   cams_pm25       real,
   cams_run_at     timestamptz,
+  excluded_station_ids text[],            -- left out as the faulty one of a pair; null on old rows
   primary key (city_slug, valid_at)
 );
 ```

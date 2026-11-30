@@ -127,6 +127,7 @@ CREATE TABLE "public"."city_pm25_hourly" (
     "station_weight" real NOT NULL,
     "cams_pm25" real,
     "cams_run_at" timestamp with time zone,
+    "excluded_station_ids" "text"[],
     CONSTRAINT "city_pm25_hourly_station_count_check" CHECK (("station_count" >= 0)),
     CONSTRAINT "city_pm25_hourly_station_weight_check" CHECK ((("station_weight" >= (0)::double precision) AND ("station_weight" <= (1)::double precision)))
 );
