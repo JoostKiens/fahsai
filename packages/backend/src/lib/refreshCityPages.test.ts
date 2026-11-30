@@ -34,7 +34,7 @@ describe('refreshCityPages', () => {
         headers: { 'x-prerender-revalidate': TOKEN },
       }),
     );
-    expect(result).toEqual({ revalidated: ['chiang-mai', 'lamphun'], failed: [] });
+    expect(result).toEqual({ revalidated: ['chiang-mai', 'lamphun', 'city'], failed: [] });
   });
 
   it('builds the API page before asking Vercel to rebuild', async () => {
@@ -43,33 +43,60 @@ describe('refreshCityPages', () => {
     await refreshCityPages({ slugs: ['bangkok'], bypassToken: TOKEN, fetchFn });
 
     expect(fetchFn.mock.calls.map(([url]) => url)).toEqual([
+      'https://api-server-service-production.up.railway.app/api/v1/cities',
       'https://api-server-service-production.up.railway.app/api/v1/cities/bangkok',
       'https://fahsai.fyi/city/bangkok',
+      'https://api-server-service-production.up.railway.app/api/v1/cities',
+      'https://fahsai.fyi/city',
     ]);
   });
 
   it('still revalidates when the API build fails', async () => {
-    const fetchFn = fetchWith([new Error('timeout'), new Response(null)]);
+    // the list's API build, then bangkok's (fails), its revalidation, then the list again
+    const fetchFn = fetchWith([
+      new Response(null),
+      new Error('timeout'),
+      new Response(null),
+      new Response(null),
+      new Response(null),
+    ]);
 
     const result = await refreshCityPages({ slugs: ['bangkok'], bypassToken: TOKEN, fetchFn });
 
-    expect(result).toEqual({ revalidated: ['bangkok'], failed: [] });
+    expect(result).toEqual({ revalidated: ['bangkok', 'city'], failed: [] });
   });
 
   it('counts a failed page and goes on with the others', async () => {
-    // each city: the API build, then the revalidation
+    // the list's API build; then each city and the list: the API build, then the revalidation
     const fetchFn = fetchWith([
+      new Response(null),
       new Response(null),
       new Error('network down'),
       new Response(null),
       new Response(null, { status: 500 }),
       new Response(null),
       new Response(null),
+      new Response(null),
+      new Response(null),
     ]);
 
     const result = await refreshCityPages({ slugs: ['a', 'b', 'c'], bypassToken: TOKEN, fetchFn });
 
-    expect(result).toEqual({ revalidated: ['c'], failed: ['a', 'b'] });
+    expect(result).toEqual({ revalidated: ['c', 'city'], failed: ['a', 'b'] });
+  });
+
+  it('counts a failed list of cities', async () => {
+    const fetchFn = fetchWith([
+      new Response(null),
+      new Response(null),
+      new Response(null),
+      new Response(null),
+      new Response(null, { status: 500 }),
+    ]);
+
+    const result = await refreshCityPages({ slugs: ['a'], bypassToken: TOKEN, fetchFn });
+
+    expect(result).toEqual({ revalidated: ['a'], failed: ['city'] });
   });
 
   it('calls nothing without a token', async () => {

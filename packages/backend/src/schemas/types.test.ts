@@ -4,6 +4,7 @@ import type { ScientificContext, ExplainCase } from '../lib/buildScientificConte
 import type {
   ApiError,
   BaselineResponse,
+  CityIndex,
   CityListItem,
   CityPage,
   FirePoint,
@@ -17,7 +18,7 @@ import type {
   WindReading,
 } from '@thailand-aq/types';
 import { ApiErrorSchema } from './common.js';
-import { CityListItemSchema, CityPageSchema } from './city.js';
+import { CityIndexSchema, CityListItemSchema, CityPageSchema } from './city.js';
 import { PM25DailySummarySchema, PM25GridColumnsSchema, PM25GridPointSchema } from './aq.js';
 import { EXPLAIN_CASES, ScientificContextSchema } from './explain.js';
 import { FirePointSchema } from './fire.js';
@@ -66,8 +67,9 @@ describe('schemas match the shared types', () => {
     expectTypeOf<(typeof EXPLAIN_CASES)[number]>().toEqualTypeOf<ExplainCase>();
   });
 
-  it('CityListItem and CityPage', () => {
+  it('CityListItem, CityIndex and CityPage', () => {
     expectTypeOf<Static<typeof CityListItemSchema>>().toEqualTypeOf<CityListItem>();
+    expectTypeOf<Static<typeof CityIndexSchema>>().toEqualTypeOf<CityIndex>();
     expectTypeOf<Static<typeof CityPageSchema>>().toEqualTypeOf<CityPage>();
   });
 });

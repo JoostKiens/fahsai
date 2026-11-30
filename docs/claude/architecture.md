@@ -222,9 +222,11 @@ station-readings-hourly — hourly  (45 * * * *)  latest hourly PM2.5 of every f
                                                 GETs the API's /cities/{slug} (a cold build), then
                                                 asks Vercel to rebuild /city/{slug} (HEAD with
                                                 x-prerender-revalidate: ISR_BYPASS_TOKEN; skipped
-                                                when unset). A failed refresh is logged only. The
-                                                API's page cache key holds the newest blend hour,
-                                                so the rebuild never gets a pre-blend page.
+                                                when unset). /cities is built first (every city
+                                                page reads it) and /city revalidated last.
+                                                A failed refresh is logged only. The API's page and
+                                                list cache keys hold the newest blend hour, so the
+                                                rebuild never gets a pre-blend page.
 
 station-readings-ingest (pass 1) — daily (0 23 * * *)  reads pm25_sensor_ids from stations, fetches pm25
   ingest-station-readings --today                       daily averages for TODAY via /hours/daily;
@@ -415,8 +417,16 @@ GET /api/v1/stations/:id
   No Redis layer, no Cache-Control -- mirrors GET /api/stations (static data).
 
 GET /api/v1/cities
-  The cities that have a page: { data: [{ slug, name, country }] }, from data/cities.ts (a pilot of
-  5; Mae Hong Son, Nan and Tak had no reporting stations on 2026-11-04, so they are not in it).
+  The cities that have a page, with the figure each page headlines:
+  { data: [{ slug, name, country, pm25, band }], complete } (CityIndex), from data/cities.ts (a pilot
+  of 5; Mae Hong Son, Nan and Tak had no reporting stations on 2026-11-04, so they are not in it).
+  pm25/band = the page's `now` (mean of the last 24 h of hourly blends, band after the safety rule)
+  when it has one, otherwise the day figure (as `nearby` gives it) and its PCD band; null when
+  neither. lib/buildCityIndex.ts. complete is false when a city's hourly value or blend day fails to
+  read (it then falls back as its page does, or gets null) or when there is no complete day; that
+  list is cached 60 s and sent with no-store, a complete one is cached for the hour
+  (key cities:v1:<date>:<UTC hour>:b<newest blend hour>) with Cache-Control max-age=300. The /city
+  page renders from this one request; search and the sitemap read only slug, name and country.
 
 GET /api/v1/cities/:slug
   A city's air quality for the newest complete Bangkok day (lib/latestDate.ts, the same as

@@ -54,7 +54,7 @@ const searchTargets = (cities ?? []).map(({ slug, name, country }) => ({ slug, n
                 >
                   <span>{city.name}</span>
                   {city.pm25 !== null ? (
-                    <PcdChip value={city.pm25} t={t} />
+                    <PcdChip value={city.pm25} bandIndex={city.band ?? undefined} t={t} />
                   ) : (
                     <span class="text-[11px] text-zinc-500">{t('city.noFigure')}</span>
                   )}

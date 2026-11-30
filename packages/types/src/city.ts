@@ -5,6 +5,20 @@ export interface CityListItem {
   country: string;
 }
 
+/** One city in the city list, with the figure its page headlines */
+export interface CityIndexItem extends CityListItem {
+  /** The page's headline: the mean of the last 24 h of blends, else the day figure; or null */
+  pm25: number | null;
+  /** PCD band index of pm25, 0 = Excellent … 4 = Very unhealthy, after the safety rule; null too */
+  band: number | null;
+}
+
+/** The city list; `complete` is false when a city's figure could not be read */
+export interface CityIndex {
+  data: CityIndexItem[];
+  complete: boolean;
+}
+
 export interface CityStationDay {
   id: string;
   name: string;

@@ -52,6 +52,21 @@ export async function fetchNewestBlend(slug: string): Promise<NewestBlend | null
     : { validAt: data.valid_at, excludedStationIds: data.excluded_station_ids ?? [] };
 }
 
+/**
+ * The newest hour any city has a blend for; null when there is none. The hourly job writes all
+ * cities in one run.
+ */
+export async function fetchNewestBlendHour(): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('city_pm25_hourly')
+    .select('valid_at')
+    .order('valid_at', { ascending: false })
+    .limit(1)
+    .maybeSingle<{ valid_at: string }>();
+  if (error) throw new Error(`city_pm25_hourly: ${error.message}`);
+  return data?.valid_at ?? null;
+}
+
 /** The headline value from the hourly blends of the last 24 h; null when it is too thin or old. */
 export async function fetchCityNow(slug: string, now: Date): Promise<CityNow | null> {
   // at most 24 rows: one per hour
