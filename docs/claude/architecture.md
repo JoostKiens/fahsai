@@ -202,7 +202,12 @@ station-readings-hourly — hourly  (45 * * * *)  latest hourly PM2.5 of every f
                                                 station's newest reading in the hour ending at the
                                                 top of the hour, paired with CAMS valid_at that
                                                 hour (and its run_at). Station weight
-                                                n / (n + 2). A location that errors (any status)
+                                                n / (n + 2). Left out: a station with fewer than
+                                                6 of the last 24 hours (lib/regularStations.ts),
+                                                and of exactly 2 stations, one that fails
+                                                explain's strong-outlier test against the other
+                                                (both fail: the one further from CAMS). A
+                                                location that errors (any status)
                                                 counts as failed; 5 in a row stop the ingest. Blends
                                                 even after a bad ingest, then exits non-zero above
                                                 10% failed locations. Then the forecast
@@ -427,7 +432,8 @@ GET /api/v1/cities/:slug
   the last 24 h, its PCD band (never better than the band of the stations' median over the same
   hours), and the latest hour's blend with its inputs; null with fewer than 18 hours in the window
   or when the latest hour is more than 2 h old, and the page then shows the daily figure. measured = each
-  footprint station's latest hourly value from the last 2 h (station_readings_hourly). forecast =
+  footprint station's latest hourly value from the last 2 h (station_readings_hourly), without the
+  stations the blend leaves out. forecast =
   the newest anchored forecast issued in the last 2 h (city_forecast_daily): per Bangkok day from
   today on, the mean, its PCD band and the hours in it; null when there is none. summary = dated,
   neutral sentences as i18n keys with numbers (lib/citySummary.ts): the level with the station count
