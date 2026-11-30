@@ -22,6 +22,10 @@ export interface CityTrendDay {
    * the stations' daily means. Null when neither has a value that day
    */
   pm25: number | null;
+  /**
+   * Station days: the stations that reported. Hourly days: the most stations any hour's blend used,
+   * after co-located stations are merged and outliers dropped; 0 when every hour was CAMS only
+   */
   stationCount: number;
 }
 

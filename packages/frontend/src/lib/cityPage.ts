@@ -337,7 +337,8 @@ export function trendDays(page: CityPage): PmBarDay[] {
   return page.trend.map(({ date, pm25, stationCount }) => ({
     date,
     pm25: pm25 ?? 0,
-    readingCount: pm25 === null ? 0 : stationCount,
+    // a day of CAMS-only blends has a value but no stations: the bar is still drawn
+    readingCount: pm25 === null ? 0 : Math.max(stationCount, 1),
   }));
 }
 

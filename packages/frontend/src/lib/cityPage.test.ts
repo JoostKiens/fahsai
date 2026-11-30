@@ -376,6 +376,12 @@ describe('trendDays', () => {
       { date: '2026-11-03', pm25: 11, readingCount: 17 },
     ]);
   });
+
+  it('draws a day whose value came from CAMS alone', () => {
+    const page = { ...PAGE, trend: [{ date: '2026-11-02', pm25: 35, stationCount: 0 }] };
+
+    expect(trendDays(page)).toEqual([{ date: '2026-11-02', pm25: 35, readingCount: 1 }]);
+  });
 });
 
 describe('cityBreadcrumbs', () => {

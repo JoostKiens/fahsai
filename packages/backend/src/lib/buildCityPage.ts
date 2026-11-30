@@ -174,43 +174,47 @@ async function buildDrivers(
   };
 }
 
-// The hourly value, the measured stations and the trend days the hourly blends cover. A failure
-// leaves the page on yesterday's value and the station trend, as a failed drivers read does, with
-// `complete` false so the page is kept for a minute only.
+// The hourly value and the measured stations. A failure leaves the page on yesterday's value, as a
+// failed drivers read does, with `complete` false so the page is kept for a minute only.
 async function buildNow(
   city: CityDef,
   near: StationNearCity[],
   now: Date,
   excludedStationIds: readonly string[],
-  trendDates: string[],
 ): Promise<{
   now: CityNow | null;
   measured: CityStationHour[];
   forecast: CityForecast | null;
-  trendDays: Map<string, { pm25: number; stationCount: number }>;
   complete: boolean;
 }> {
-  const since = bangkokMidnightIso(trendDates[0]);
-  const until = bangkokMidnightIso(offsetDate(trendDates[trendDates.length - 1], 1));
   try {
-    const [cityNow, measured, forecast, hours] = await Promise.all([
+    const [cityNow, measured, forecast] = await Promise.all([
       fetchCityNow(city.slug, now),
       fetchMeasuredStations(near, now),
       fetchCityForecast(city.slug, now),
-      fetchCityHours(city.slug, since, until),
     ]);
     // the newest blend's left-out stations, so the list never shows one the value left out
     const listed = measured.filter((s) => !excludedStationIds.includes(s.id));
-    return {
-      now: cityNow,
-      measured: listed,
-      forecast,
-      trendDays: cityDaysFromHours(hours),
-      complete: true,
-    };
+    return { now: cityNow, measured: listed, forecast, complete: true };
   } catch (err) {
     logger.warn({ err, slug: city.slug }, 'city page: no hourly value');
-    return { now: null, measured: [], forecast: null, trendDays: new Map(), complete: false };
+    return { now: null, measured: [], forecast: null, complete: false };
+  }
+}
+
+// The trend days the hourly blends cover. A failure leaves only the trend on the station days, with
+// `complete` false so the page is kept for a minute only.
+async function buildHourlyTrendDays(
+  slug: string,
+  dates: string[],
+): Promise<{ days: Map<string, { pm25: number; stationCount: number }>; complete: boolean }> {
+  const since = bangkokMidnightIso(dates[0]);
+  const until = bangkokMidnightIso(offsetDate(dates[dates.length - 1], 1));
+  try {
+    return { days: cityDaysFromHours(await fetchCityHours(slug, since, until)), complete: true };
+  } catch (err) {
+    logger.warn({ err, slug }, 'city page: no hourly trend');
+    return { days: new Map(), complete: false };
   }
 }
 
@@ -258,10 +262,11 @@ export async function buildCityPage(
     );
     const day = cityDay(near, means, date);
     // neither needs the other
-    const [{ drivers, complete }, nearby, hourly] = await Promise.all([
+    const [{ drivers, complete }, nearby, hourly, hourlyTrend] = await Promise.all([
       buildDrivers(city, day, date, now, driversDeadlineMs),
       nearbyCities(nearbyCandidates(city), date),
-      buildNow(city, near, now, newestBlend?.excludedStationIds ?? [], dates),
+      buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
+      buildHourlyTrendDays(city.slug, dates),
     ]);
     const headline = {
       name: city.name,
@@ -290,7 +295,7 @@ export async function buildCityPage(
           means,
           dates,
         ),
-        hourly.trendDays,
+        hourlyTrend.days,
       ),
       drivers,
       summary: citySummary(headline),
@@ -303,7 +308,10 @@ export async function buildCityPage(
     // awaited: the hourly job's warm-up (refreshCityPages.ts) relies on the page being cached once
     // this answers; cacheSet never throws
     await cacheSet(cacheKey, page, {
-      ex: complete && hourly.complete ? CITY_CACHE_TTL_SECONDS : DEGRADED_CACHE_TTL_SECONDS,
+      ex:
+        complete && hourly.complete && hourlyTrend.complete
+          ? CITY_CACHE_TTL_SECONDS
+          : DEGRADED_CACHE_TTL_SECONDS,
     });
     return page;
   })().finally(() => inFlight.delete(cacheKey));
