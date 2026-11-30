@@ -127,7 +127,7 @@ export async function cityDayFigures(candidates: CityDef[], date: string): Promi
 // CAMS grids, a fire query), and the page does not depend on it: past this the page goes without.
 const DRIVERS_DEADLINE_MS = 6000;
 // A page that lacks something a failure kept from it is kept for a minute, not the hour.
-const DEGRADED_CACHE_TTL_SECONDS = 60;
+export const DEGRADED_CACHE_TTL_SECONDS = 60;
 
 export interface BuildCityPageOptions {
   driversDeadlineMs?: number;
