@@ -26,6 +26,7 @@ import {
   whoMultiple,
   type Reading,
 } from './cityAggregate.js';
+import { withoutFaultyOfPair } from './cityBlend.js';
 import { cityPageCacheKey } from './cityPageCacheKey.js';
 import { citySummary } from './citySummary.js';
 import type { StationNearCity } from './cityStations.js';
@@ -188,7 +189,9 @@ async function buildNow(
       fetchMeasuredStations(near, now),
       fetchCityForecast(city.slug, now),
     ]);
-    return { now: cityNow, measured, forecast, complete: true };
+    // the blend's pair rule, so the list never shows a station the value left out as faulty
+    const listed = withoutFaultyOfPair(measured, cityNow?.latest.camsPm25 ?? null);
+    return { now: cityNow, measured: listed, forecast, complete: true };
   } catch (err) {
     logger.warn({ err, slug: city.slug }, 'city page: no hourly value');
     return { now: null, measured: [], forecast: null, complete: false };

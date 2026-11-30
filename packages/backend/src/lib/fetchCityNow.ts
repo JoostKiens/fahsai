@@ -5,6 +5,11 @@ import { fetchAllPages } from '../utils/backfill.js';
 import { bangkokDateString } from '../utils/bkkDate.js';
 import { cityRollingValue } from './cityBlend.js';
 import type { StationNearCity } from './cityStations.js';
+import {
+  latestOfRegularStations,
+  REPORTING_WINDOW_HOURS,
+  type HourlyReading,
+} from './regularStations.js';
 
 const HOUR_MS = 3_600_000;
 const WINDOW_MS = 24 * HOUR_MS;
@@ -74,35 +79,39 @@ export function cityNowFromRows(rows: readonly CityHourRow[], now: Date): CityNo
   };
 }
 
-/** Each station's latest hourly value from the last 2 h, in the order of `stations`. */
+/**
+ * Each station's latest hourly value from the last 2 h, in the order of `stations`, leaving out
+ * stations too sporadic to trust, as the blend does (regularStations.ts).
+ */
 export async function fetchMeasuredStations(
   stations: readonly StationNearCity[],
   now: Date,
 ): Promise<CityStationHour[]> {
-  const since = new Date(now.getTime() - MEASURED_MAX_AGE_MS).toISOString();
-  const latestById = new Map<string, { pm25: number; measuredAt: string }>();
+  // the whole reporting window, for the sporadic-station count
+  const since = new Date(now.getTime() - REPORTING_WINDOW_HOURS * HOUR_MS).toISOString();
+  const readings: HourlyReading[] = [];
   for (let i = 0; i < stations.length; i += STATION_ID_CHUNK) {
     const ids = stations.slice(i, i + STATION_ID_CHUNK).map((s) => s.id);
-    const rows = await fetchAllPages<{ station_id: string; pm25: number; measured_at: string }>(
-      (from, to) =>
-        supabase
-          .from('station_readings_hourly')
-          .select('station_id, pm25, measured_at')
-          .in('station_id', ids)
-          .gte('measured_at', since)
-          .order('station_id')
-          .order('measured_at')
-          .range(from, to),
-      PAGE_SIZE,
+    readings.push(
+      ...(await fetchAllPages<HourlyReading>(
+        (from, to) =>
+          supabase
+            .from('station_readings_hourly')
+            .select('station_id, pm25, measured_at')
+            .in('station_id', ids)
+            .gt('measured_at', since)
+            .lte('measured_at', now.toISOString())
+            .order('station_id')
+            .order('measured_at')
+            .range(from, to),
+        PAGE_SIZE,
+      )),
     );
-    // ascending by time, so the last row per station is its latest
-    for (const row of rows) {
-      latestById.set(row.station_id, {
-        pm25: row.pm25,
-        measuredAt: new Date(row.measured_at).toISOString(),
-      });
-    }
   }
+  const latestById = latestOfRegularStations(readings, {
+    until: now,
+    maxAgeMs: MEASURED_MAX_AGE_MS,
+  });
   return stations.flatMap((s) => {
     const latest = latestById.get(s.id);
     return latest === undefined ? [] : [{ id: s.id, name: s.name, ...latest }];
