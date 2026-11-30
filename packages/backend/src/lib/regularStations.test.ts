@@ -26,7 +26,7 @@ describe('latestOfRegularStations', () => {
   it('leaves out a station that reported fewer hours than the minimum', () => {
     const readings = [
       ...reportsFor('sporadic', MIN_HOURS_REPORTED - 1, { newest: 123 }),
-      ...reportsFor('regular', MIN_HOURS_REPORTED),
+      ...reportsFor('regular', 24),
     ];
 
     expect([...latest(readings).keys()]).toEqual(['regular']);
@@ -34,14 +34,35 @@ describe('latestOfRegularStations', () => {
 
   it('only counts the hours in the 24 before `until`', () => {
     // 5 hours inside the window, 10 more from 24 h ago and earlier
-    const readings = [...reportsFor('a', 5), ...reportsFor('a', 10, { endHoursAgo: 24 })];
+    const readings = [
+      ...reportsFor('a', 5),
+      ...reportsFor('a', 10, { endHoursAgo: 24 }),
+      ...reportsFor('b', 24),
+    ];
 
-    expect(latest(readings).size).toBe(0);
+    expect([...latest(readings).keys()]).toEqual(['b']);
   });
 
   it('leaves out a regular station with nothing recent enough', () => {
     expect(latest(reportsFor('a', 12, { endHoursAgo: 1 })).size).toBe(0);
     expect(latest(reportsFor('a', 12, { endHoursAgo: 1 }), 2 * HOUR_MS).size).toBe(1);
+  });
+
+  it('counts two readings in one clock hour as one hour', () => {
+    // 5 hours, each read twice (on the hour and 20 minutes before), plus a regular neighbour
+    const twice = reportsFor('a', 5).flatMap((r) => [
+      r,
+      { ...r, measured_at: new Date(Date.parse(r.measured_at) - 20 * 60_000).toISOString() },
+    ]);
+
+    expect([...latest([...twice, ...reportsFor('b', 24)]).keys()]).toEqual(['b']);
+  });
+
+  it('keeps every station after an outage of our own ingest', () => {
+    // the ingest ran in 3 hours only: nobody could reach 6
+    const readings = [...reportsFor('a', 3), ...reportsFor('b', 1)];
+
+    expect([...latest(readings).keys()].sort()).toEqual(['a', 'b']);
   });
 
   it('ignores readings after `until`', () => {
