@@ -10,6 +10,23 @@ export const CityListItemSchema = Type.Object({
   country: Type.String({ description: 'ISO 3166-1 alpha-2 country code.' }),
 });
 
+const CityIndexItemSchema = Type.Object({
+  ...CityListItemSchema.properties,
+  pm25: Type.Union([Type.Number(), Type.Null()], {
+    description:
+      'The figure the city’s page headlines: the mean of the last 24 h of hourly blends, otherwise the day’s figure (µg/m³); null when neither has a value.',
+  }),
+  band: Type.Union([Type.Integer({ minimum: 0, maximum: 4 }), Type.Null()], {
+    description:
+      'Thai PCD band of pm25, 0 = Excellent to 4 = Very unhealthy, as the page shows it: for the hourly value, never better than the stations’ median; for the day figure, its own band. Null with pm25.',
+  }),
+});
+
+export const CityIndexSchema = Type.Object({
+  data: Type.Array(CityIndexItemSchema),
+  complete: Type.Boolean({ description: 'False when a city’s figure could not be read.' }),
+});
+
 const CityStationDaySchema = Type.Object({
   id: Type.String(),
   name: Type.String(),

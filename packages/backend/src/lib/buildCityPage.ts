@@ -101,31 +101,42 @@ function nearbyCandidates(city: CityDef): CityDef[] {
     .map(({ other }) => other);
 }
 
-// The candidates' figures for one day, as each city's own page gives it: the blend day when the
-// hourly blends cover it, otherwise the stations' median from one readings query.
-async function nearbyCities(candidates: CityDef[], date: string): Promise<CityNearby[]> {
-  if (candidates.length === 0) return [];
+/**
+ * The cities' figures for one day, as each city's own page gives it: the blend day when the hourly
+ * blends cover it, otherwise the stations' median from one readings query. `complete` is false
+ * when a city's blend day could not be read: its figure may then be the median, not the blend.
+ */
+export async function cityDayFigures(
+  candidates: CityDef[],
+  date: string,
+): Promise<{ figures: CityNearby[]; complete: boolean }> {
+  if (candidates.length === 0) return { figures: [], complete: true };
   const stationsByCity = await Promise.all(
-    candidates.map(async (candidate) => ({
-      candidate,
-      near: await fetchCityStations(candidate),
-      blendDays: (await buildHourlyTrendDays(candidate.slug, [date])).days,
-    })),
+    candidates.map(async (candidate) => {
+      const [hourly, near] = await Promise.all([
+        buildHourlyTrendDays(candidate.slug, [date]),
+        fetchCityStations(candidate),
+      ]);
+      return { candidate, near, blendDays: hourly.days, isBlendRead: hourly.complete };
+    }),
   );
   const ids = [...new Set(stationsByCity.flatMap(({ near }) => near.map((station) => station.id)))];
   const means = stationDayMeans(await fetchReadings(ids, date, date));
-  return stationsByCity.map(({ candidate, near, blendDays }) => ({
-    slug: candidate.slug,
-    name: candidate.name,
-    pm25: blendDays.get(date)?.pm25 ?? cityDay(near, means, date).pm25,
-  }));
+  return {
+    figures: stationsByCity.map(({ candidate, near, blendDays }) => ({
+      slug: candidate.slug,
+      name: candidate.name,
+      pm25: blendDays.get(date)?.pm25 ?? cityDay(near, means, date).pm25,
+    })),
+    complete: stationsByCity.every(({ isBlendRead }) => isBlendRead),
+  };
 }
 
 // The context is the heaviest part of a page (a peer query over all stations, three wind and three
 // CAMS grids, a fire query), and the page does not depend on it: past this the page goes without.
 const DRIVERS_DEADLINE_MS = 6000;
 // A page that lacks something a failure kept from it is kept for a minute, not the hour.
-const DEGRADED_CACHE_TTL_SECONDS = 60;
+export const DEGRADED_CACHE_TTL_SECONDS = 60;
 
 export interface BuildCityPageOptions {
   driversDeadlineMs?: number;
@@ -266,7 +277,7 @@ export async function buildCityPage(
     // neither needs the other
     const [{ drivers, complete }, nearby, hourly, hourlyTrend] = await Promise.all([
       buildDrivers(city, day, date, now, driversDeadlineMs),
-      nearbyCities(nearbyCandidates(city), date),
+      cityDayFigures(nearbyCandidates(city), date),
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
       buildHourlyTrendDays(city.slug, dates),
     ]);
@@ -306,7 +317,7 @@ export async function buildCityPage(
       ),
       drivers,
       summary: citySummary(headline),
-      nearby,
+      nearby: nearby.figures,
       whoMultiple: headline.whoMultiple,
       now: hourly.now,
       measured: hourly.measured,
@@ -316,7 +327,7 @@ export async function buildCityPage(
     // this answers; cacheSet never throws
     await cacheSet(cacheKey, page, {
       ex:
-        complete && hourly.complete && hourlyTrend.complete
+        complete && hourly.complete && hourlyTrend.complete && nearby.complete
           ? CITY_CACHE_TTL_SECONDS
           : DEGRADED_CACHE_TTL_SECONDS,
     });

@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { Type, TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
-import { CITIES } from '../data/cities.js';
 import { AppError } from '../lib/app-error.js';
+import { buildCityIndex } from '../lib/buildCityIndex.js';
 import { buildCityPage } from '../lib/buildCityPage.js';
-import { CityListItemSchema, CityPageSchema } from '../schemas/city.js';
+import { CITIES } from '../data/cities.js';
+import { CityIndexSchema, CityListItemSchema, CityPageSchema } from '../schemas/city.js';
 import { errorResponses } from '../schemas/common.js';
 
 export function citiesRoutes(app: FastifyInstance): void {
@@ -14,15 +15,33 @@ export function citiesRoutes(app: FastifyInstance): void {
     '/cities',
     {
       schema: {
-        summary: 'List the cities that have a page',
+        summary: 'List the cities that have a page, with the figure each page headlines',
+        description:
+          'Each city’s pm25 and band are what its page headlines: the mean of the last 24 h of hourly blends, otherwise the day’s figure. complete is false when a city’s figure could not be read; that city then has pm25 null. With figures=false: only { data: [{ slug, name, country }] }, with no database read.',
         tags: ['cities'],
+        querystring: Type.Object({
+          figures: Type.Optional(
+            Type.Boolean({ description: 'false: the names only, answered at once. Default true.' }),
+          ),
+        }),
         response: {
-          200: Type.Object({ data: Type.Array(CityListItemSchema) }),
+          200: Type.Union([CityIndexSchema, Type.Object({ data: Type.Array(CityListItemSchema) })]),
           ...errorResponses(),
         },
       },
     },
-    () => ({ data: CITIES.map(({ slug, name, country }) => ({ slug, name, country })) }),
+    async (req, reply) => {
+      // search and the sitemap need only the names, and must not wait on a cold build
+      if (req.query.figures === false) {
+        return reply
+          .header('Cache-Control', 'public, max-age=300')
+          .send({ data: CITIES.map(({ slug, name, country }) => ({ slug, name, country })) });
+      }
+      const index = await buildCityIndex();
+      return reply
+        .header('Cache-Control', index.complete ? 'public, max-age=300' : 'no-store')
+        .send(index);
+    },
   );
 
   typed.get(
