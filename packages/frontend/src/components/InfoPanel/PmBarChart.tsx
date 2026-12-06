@@ -92,7 +92,8 @@ export function PmBarChart({
   const locale = dateLocale(i18n.language);
 
   function noteFor({ variant, hours, asOf }: PmBarDay): string | undefined {
-    // not "today": ISR serves a page for up to an hour, so one built before midnight is read after
+    // since midnight, not the last 24 h of the hero; and not "today": ISR serves a page for up to
+    // an hour, so one built before midnight is read after
     if (variant === 'today') {
       return asOf === undefined
         ? t('pmChart.soFar')
