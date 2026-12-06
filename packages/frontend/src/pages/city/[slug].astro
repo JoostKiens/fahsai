@@ -14,12 +14,10 @@ import ForecastDays from '@/components/City/ForecastDays.astro';
 import { createI18n } from '@/i18n-instance';
 import { cityCopyGroup } from '@/lib/cityCopy';
 import {
-  baselinePeriod,
   cityBreadcrumbs,
   cityJsonLd,
   cityMapLink,
   cityMeta,
-  fetchBaselineDiff,
   fetchCityPage,
   formatHour,
   keyTiles,
@@ -47,10 +45,8 @@ if (result.status !== 'ok') {
 const page = result.status === 'ok' ? result.page : null;
 // the rows the measured table shows; empty falls back to the daily station list
 const measuredStations = page ? listedMeasured(page) : [];
-// both are optional extras (the baseline sentence, search finding a city page), fetched together
-const [baselineDiff, cityList] = page
-  ? await Promise.all([fetchBaselineDiff(page), fetchCityList({ timeoutMs: 1500 })])
-  : [null, null];
+// optional: search finding a city page
+const cityList = page ? await fetchCityList({ timeoutMs: 1500 }) : null;
 // A page without the list would keep search from finding the city pages for as long as ISR holds
 // it, so it is not held.
 if (page && !cityList) Astro.response.headers.set('Cache-Control', 'no-store');
@@ -134,7 +130,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
               <h2 class={headingClass}>{t('city.driving')}</h2>
               <p
                 class="text-[15px] leading-relaxed text-zinc-300"
-                set:html={summaryHtml(page, t, baselineDiff).join(' ')}
+                set:html={summaryHtml(page, t).join(' ')}
               />
               <div class="mt-auto flex flex-wrap gap-2">
                 <a
@@ -154,7 +150,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
             </section>
           )}
 
-          <KeyTiles tiles={keyTiles(page, baselineDiff)} period={baselinePeriod(page.date, t)} t={t} />
+          <KeyTiles tiles={keyTiles(page)} t={t} />
 
           <section class="flex flex-wrap items-start gap-4">
             <div class={`${cardClass} flex flex-[1_1_420px] flex-col gap-3`}>

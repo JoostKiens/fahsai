@@ -628,7 +628,6 @@ describe('GET /api/v1/cities against a real database', () => {
         'city.summary.level',
         'city.summary.fires',
         'city.summary.wind',
-        'city.summary.baseline.above',
       ]);
       expect(page.drivers).toEqual({
         originInDataArea: true,

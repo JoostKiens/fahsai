@@ -8,7 +8,6 @@ import {
   keyTiles,
   timeHtml,
   cityMeta,
-  fetchBaselineDiff,
   fetchCityPage,
   formatDay,
   forecastDayLabel,
@@ -230,65 +229,6 @@ describe('listedStations', () => {
   });
 });
 
-describe('fetchBaselineDiff', () => {
-  const withRepresentative = {
-    ...PAGE,
-    date: '2026-11-03',
-    stations: [station('rep', 'Rep', 30)],
-    drivers: {
-      originInDataArea: true,
-      upwindFireCount: 1,
-      windSpeedKmh: 5,
-      windFrom: 'N',
-      camsPm25: 10,
-      baselineCategory: 'above' as const,
-      representativeStationId: 'rep',
-    },
-  };
-  const baseline = (n: number, medianPm25 = 20) => ({
-    data: [{ month: 11, day: 3, medianPm25, p25Pm25: 10, p75Pm25: 25, n }],
-  });
-
-  it('is the representative station’s reading against the median for the same day', async () => {
-    const fetchFn = respond(baseline(40));
-
-    expect(await fetchBaselineDiff(withRepresentative, { fetchFn })).toEqual({
-      station: 'Rep',
-      percent: 50,
-    });
-    expect(urlOf(fetchFn.mock.calls[0][0])).toMatch(/\/stations\/rep\/baseline$/);
-  });
-
-  it('is null when the history is too thin to compare with', async () => {
-    expect(
-      await fetchBaselineDiff(withRepresentative, { fetchFn: respond(baseline(29)) }),
-    ).toBeNull();
-  });
-
-  it('asks for nothing when the reading is normal for the season', async () => {
-    const fetchFn = respond(baseline(40));
-    const normal = {
-      ...withRepresentative,
-      drivers: { ...withRepresentative.drivers, baselineCategory: null },
-    };
-
-    expect(await fetchBaselineDiff(normal, { fetchFn })).toBeNull();
-    expect(fetchFn).not.toHaveBeenCalled();
-  });
-
-  it('is null when the station’s name would read as blank', async () => {
-    const blank = { ...withRepresentative, stations: [station('rep', "' '", 30)] };
-
-    expect(await fetchBaselineDiff(blank, { fetchFn: respond(baseline(40)) })).toBeNull();
-  });
-
-  it('is null, and does not throw, when the API fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    expect(await fetchBaselineDiff(withRepresentative, { fetchFn: respond({}, 500) })).toBeNull();
-  });
-});
-
 describe('summaryHtml', () => {
   const t = ((key: string, params: Record<string, string | number> = {}) =>
     `${key}|${Object.entries(params)
@@ -302,7 +242,7 @@ describe('summaryHtml', () => {
       summary: [sentence('city.summary.level', { date: '2026-11-03', pm25: 11 })],
     };
 
-    const [html] = summaryHtml(page, t, null);
+    const [html] = summaryHtml(page, t);
 
     expect(html).toContain('date=<time datetime="2026-11-03">3 Nov 2026</time>');
     expect(html).toContain('category=pcd.excellent');
@@ -314,7 +254,7 @@ describe('summaryHtml', () => {
       summary: [sentence('city.summary.levelBlend', { date: '2026-11-03', pm25: 11 })],
     };
 
-    const [html] = summaryHtml(page, t, null);
+    const [html] = summaryHtml(page, t);
 
     expect(html).toContain('category=pcd.excellent');
   });
@@ -325,7 +265,7 @@ describe('summaryHtml', () => {
       summary: [sentence('city.summary.level', { date: '2026-11-03', pm25: 25.4 })],
     };
 
-    const [html] = summaryHtml(page, t, null);
+    const [html] = summaryHtml(page, t);
 
     expect(html).toContain('pm25=25,'); // shown as 25
     expect(html).toContain('category=pcd.moderate'); // PCD: 25.1 and up is Moderate
@@ -337,47 +277,13 @@ describe('summaryHtml', () => {
       summary: [sentence('city.summary.wind', { from: '<img src=x>', speed: 5 })],
     };
 
-    expect(summaryHtml(page, t, null)[0]).toContain('from=&lt;img src=x&gt;');
-  });
-
-  it('gives the baseline sentence its station and percentage', () => {
-    const page = { ...PAGE, summary: [sentence('city.summary.baseline.above')] };
-
-    expect(summaryHtml(page, t, { station: 'Rep', percent: 50 })[0]).toContain(
-      'station=Rep,percent=50',
-    );
-  });
-
-  it.each([
-    ['above', -3],
-    ['wellAbove', 0],
-    ['below', 3],
-    ['wellBelow', 0],
-  ])('leaves out "%s" when the percentage (%i) does not agree with it', (category, percent) => {
-    const page = { ...PAGE, summary: [sentence(`city.summary.baseline.${category}`)] };
-
-    expect(summaryHtml(page, t, { station: 'Rep', percent })).toEqual([]);
-  });
-
-  it('keeps "below" when the percentage is negative, and says it without the sign', () => {
-    const page = { ...PAGE, summary: [sentence('city.summary.baseline.below')] };
-
-    expect(summaryHtml(page, t, { station: 'Rep', percent: -20 })[0]).toContain('percent=20');
+    expect(summaryHtml(page, t)[0]).toContain('from=&lt;img src=x&gt;');
   });
 
   it('drops a sentence whose key is not plain words, so a key cannot add markup', () => {
     const page = { ...PAGE, summary: [sentence('<b>x</b>')] };
 
-    expect(summaryHtml(page, t, null)).toEqual([]);
-  });
-
-  it('leaves the baseline sentence out when there is no percentage, rather than guess', () => {
-    const page = {
-      ...PAGE,
-      summary: [sentence('city.summary.baseline.above'), sentence('city.summary.noFires')],
-    };
-
-    expect(summaryHtml(page, t, null)).toHaveLength(1);
+    expect(summaryHtml(page, t)).toEqual([]);
   });
 });
 
@@ -414,25 +320,6 @@ describe('timeHtml', () => {
   });
 });
 
-describe('summaryHtml baseline period', () => {
-  const stubT = ((key: string, params: Record<string, string | number> = {}) =>
-    `${key}|${Object.entries(params)
-      .map(([k, v]) => `${k}=${v}`)
-      .join(',')}`) as never;
-
-  it('says which part of the month the comparison is for, from the page’s day', () => {
-    const page = {
-      ...PAGE,
-      date: '2026-11-03',
-      summary: [{ key: 'city.summary.baseline.above', params: {} }],
-    };
-
-    const [html] = summaryHtml(page, stubT, { station: 'Rep', percent: 54 });
-
-    expect(html).toContain('period=infoPanel.baseline.periodEarly|month=November');
-  });
-});
-
 describe('keyTiles', () => {
   const drivers = {
     originInDataArea: true,
@@ -446,32 +333,27 @@ describe('keyTiles', () => {
   const withDrivers = (overrides = {}) => ({ ...PAGE, drivers: { ...drivers, ...overrides } });
 
   it('has a tile for each figure that is known', () => {
-    expect(keyTiles(withDrivers(), { station: 'Rep', percent: 54 })).toEqual([
+    expect(keyTiles(withDrivers())).toEqual([
       { kind: 'fires', count: 83 },
       { kind: 'wind', from: 'SE', speedKmh: 3, deg: 135 },
-      { kind: 'cams', pm25: 18 },
-      { kind: 'vsUsual', percent: 54 },
     ]);
   });
 
   it('leaves out the tile of a figure that is not known, rather than show a blank', () => {
-    const tiles = keyTiles(
-      withDrivers({ upwindFireCount: null, camsPm25: null, windFrom: null }),
-      null,
-    );
+    const tiles = keyTiles(withDrivers({ upwindFireCount: null, windFrom: null }));
 
     expect(tiles).toEqual([]);
   });
 
   it('keeps a fire count of 0: no detections is a figure', () => {
-    expect(keyTiles(withDrivers({ upwindFireCount: 0 }), null)[0]).toEqual({
+    expect(keyTiles(withDrivers({ upwindFireCount: 0 }))[0]).toEqual({
       kind: 'fires',
       count: 0,
     });
   });
 
   it('has no tiles when the page has no drivers', () => {
-    expect(keyTiles(PAGE, null)).toEqual([]);
+    expect(keyTiles(PAGE)).toEqual([]);
   });
 });
 

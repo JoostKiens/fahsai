@@ -9,10 +9,6 @@ export const CITY_SENTENCE_KEYS = [
   'city.summary.noFires',
   'city.summary.outsideArea',
   'city.summary.wind',
-  'city.summary.baseline.wellAbove',
-  'city.summary.baseline.above',
-  'city.summary.baseline.below',
-  'city.summary.baseline.wellBelow',
 ] as const;
 
 export type CitySentenceKey = (typeof CITY_SENTENCE_KEYS)[number];

@@ -91,17 +91,8 @@ describe('citySummary', () => {
     );
   });
 
-  it.each(['wellAbove', 'above', 'below', 'wellBelow'] as const)(
-    'compares with the season when the baseline is %s',
-    (baselineCategory) => {
-      expect(keys(withDrivers({ baselineCategory }))).toContain(
-        `city.summary.baseline.${baselineCategory}`,
-      );
-    },
-  );
-
-  it('says nothing about the season when the baseline is normal or unknown', () => {
-    expect(keys(withDrivers({ baselineCategory: null })).join()).not.toContain('baseline');
+  it('says nothing about the season: the page has one figure for the city', () => {
+    expect(keys(withDrivers({ baselineCategory: 'wellAbove' })).join()).not.toContain('baseline');
   });
 });
 
@@ -115,7 +106,6 @@ describe('citySummary stays neutral', () => {
     withDrivers({ originInDataArea: false, upwindFireCount: 12 }),
     withDrivers({ originInDataArea: null, upwindFireCount: 12 }),
     withDrivers({ upwindFireCount: 0 }),
-    withDrivers({ baselineCategory: 'wellAbove' }),
   ];
 
   it.each(cases.map((c, i) => [i, c] as const))(

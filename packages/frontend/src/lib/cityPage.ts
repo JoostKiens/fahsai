@@ -1,12 +1,4 @@
-import {
-  BASELINE_DISPLAY_GATE,
-  dateToPeriodKey,
-  type BaselineResponse,
-  type CityNow,
-  type CityPage,
-  type CitySentence,
-  type CityStationDay,
-} from '@thailand-aq/types';
+import type { CityNow, CityPage, CitySentence, CityStationDay } from '@thailand-aq/types';
 import { WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
 import type { i18n } from 'i18next';
 import { SITE } from '@/lib/site';
@@ -15,9 +7,6 @@ import type { PmBarDay } from '@/components/InfoPanel/PmBarChart';
 import { compassToDeg } from '@/components/InfoPanel/utils.ambient';
 import { pm25ToPcdBand } from '@/utils/pcdBands';
 import { dateLocale } from '@/utils/locale';
-
-// the baseline sentence is optional: a slow answer must not hold the page up for long
-const BASELINE_TIMEOUT_MS = 1500;
 
 export type CityPageResult =
   { status: 'ok'; page: CityPage } | { status: 'not-found' } | { status: 'unavailable' };
@@ -303,40 +292,6 @@ export function formatHour(iso: string, lang = 'en'): string {
   return `${time} ICT`;
 }
 
-export interface BaselineDiff {
-  station: string;
-  /** How far the station's reading is from the median for the same day in earlier years, in % */
-  percent: number;
-}
-
-/**
- * The representative station's reading against the median for that day of earlier years. Null when
- * the page has no baseline sentence to give it to (the reading is normal), the station's history
- * is thin (under BASELINE_DISPLAY_GATE years of days), or the API cannot say. Never throws.
- */
-export async function fetchBaselineDiff(
-  page: CityPage,
-  { timeoutMs = BASELINE_TIMEOUT_MS, ...options }: FetchOptions = {},
-): Promise<BaselineDiff | null> {
-  if (!page.drivers?.baselineCategory) return null;
-  const station = page.stations.find((s) => s.id === page.drivers?.representativeStationId);
-  // a station the list leaves out for its name cannot be named in a sentence either
-  if (!station || station.pm25 === null || !isReadableName(station.name)) return null;
-
-  const answer = await fetchApi(`/stations/${encodeURIComponent(station.id)}/baseline`, {
-    ...options,
-    timeoutMs,
-  });
-  const data = (answer?.body as BaselineResponse | null)?.data;
-  if (!answer?.ok || !Array.isArray(data)) return null;
-
-  const [, month, day] = page.date.split('-').map(Number);
-  const typical = data.find((d) => d.month === month && d.day === day);
-  if (!typical || typical.n < BASELINE_DISPLAY_GATE || typical.medianPm25 <= 0) return null;
-  const percent = Math.round(((station.pm25 - typical.medianPm25) / typical.medianPm25) * 100);
-  return { station: station.name, percent };
-}
-
 /** The trend as the bar chart takes it: a day nobody reported has no bar, not a bar of 0. */
 export function trendDays(page: CityPage): PmBarDay[] {
   return page.trend.map(({ date, pm25, stationCount }) => ({
@@ -346,7 +301,6 @@ export function trendDays(page: CityPage): PmBarDay[] {
   }));
 }
 
-const BASELINE_PREFIX = 'city.summary.baseline.';
 // a key is plain words and dots; anything else is not one of ours and is not put in the page
 const PLAIN_KEY = /^[A-Za-z][\w.]*$/;
 
@@ -358,33 +312,12 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-// The API chose the wording (above or below) from its own comparison; the percentage is worked out
-// here. Where the two disagree, or the percentage is 0, the sentence is left out rather than say
-// the opposite of the figure.
-function agreesWithKey(key: string, diff: BaselineDiff | null): diff is BaselineDiff {
-  if (!diff || diff.percent === 0) return false;
-  const isAbove = /[Aa]bove$/.test(key);
-  return isAbove ? diff.percent > 0 : diff.percent < 0;
-}
-
-// "early November": the part of the month the baseline compares the day with
-export function baselinePeriod(isoDate: string, t: i18n['t']): string {
-  const day = Number(isoDate.slice(8, 10));
-  const month = new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(dateLocale('en'), {
-    month: 'long',
-    timeZone: 'UTC',
-  });
-  return t(`infoPanel.baseline.${dateToPeriodKey(day)}` as never, { month });
-}
-
 export type KeyTile =
   | { kind: 'fires'; count: number }
-  | { kind: 'wind'; from: string; speedKmh: number; deg: number | null }
-  | { kind: 'cams'; pm25: number }
-  | { kind: 'vsUsual'; percent: number };
+  | { kind: 'wind'; from: string; speedKmh: number; deg: number | null };
 
 /** The figures under the headline, one tile each; a figure that is not known has no tile. */
-export function keyTiles(page: CityPage, diff: BaselineDiff | null): KeyTile[] {
+export function keyTiles(page: CityPage): KeyTile[] {
   const { drivers } = page;
   if (!drivers) return [];
   const tiles: KeyTile[] = [];
@@ -398,21 +331,16 @@ export function keyTiles(page: CityPage, diff: BaselineDiff | null): KeyTile[] {
       deg: compassToDeg(drivers.windFrom),
     });
   }
-  if (drivers.camsPm25 !== null) tiles.push({ kind: 'cams', pm25: Math.round(drivers.camsPm25) });
-  if (diff) tiles.push({ kind: 'vsUsual', percent: diff.percent });
   return tiles;
 }
 
 /**
- * The page's summary sentences as HTML, for `set:html`: the day goes in a <time> element, the level
- * sentence gets the AQI category, and the baseline sentences get their station and percentage (or
- * are left out when there is none). Every value the API sent is escaped.
+ * The page's summary sentences as HTML, for `set:html`: the day goes in a <time> element and the
+ * level sentence gets the AQI category. Every value the API sent is escaped.
  */
-export function summaryHtml(page: CityPage, t: i18n['t'], diff: BaselineDiff | null): string[] {
+export function summaryHtml(page: CityPage, t: i18n['t']): string[] {
   return page.summary.flatMap(({ key, params }: CitySentence) => {
     if (!PLAIN_KEY.test(key)) return [];
-    const isBaseline = key.startsWith(BASELINE_PREFIX);
-    if (isBaseline && !agreesWithKey(key, diff)) return [];
 
     const values: Record<string, string | number> = {};
     for (const [name, value] of Object.entries(params)) {
@@ -425,11 +353,6 @@ export function summaryHtml(page: CityPage, t: i18n['t'], diff: BaselineDiff | n
     if (isLevel && typeof params.pm25 === 'number') {
       values.category = t(pm25ToPcdBand(params.pm25).key as never);
       values.pm25 = Math.round(params.pm25); // shown whole, banded from the decimal
-    }
-    if (isBaseline && diff) {
-      values.station = escapeHtml(diff.station);
-      values.percent = Math.abs(diff.percent);
-      values.period = baselinePeriod(page.date, t);
     }
     return [t(key as never, values)];
   });

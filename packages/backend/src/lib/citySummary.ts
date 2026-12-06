@@ -1,18 +1,10 @@
-import type { BaselineCategory, CityPage, CitySentence } from '@thailand-aq/types';
+import type { CityPage, CitySentence } from '@thailand-aq/types';
 import type { CitySentenceKey } from '@thailand-aq/consts';
 
 type SummaryInput = Pick<
   CityPage,
   'name' | 'date' | 'pm25' | 'pm25Source' | 'stationCount' | 'whoMultiple' | 'drivers'
 >;
-
-// every category but 'normal' has a sentence: a new one fails to compile here
-const BASELINE_KEYS: Record<Exclude<BaselineCategory, 'normal'>, CitySentenceKey> = {
-  wellAbove: 'city.summary.baseline.wellAbove',
-  above: 'city.summary.baseline.above',
-  below: 'city.summary.baseline.below',
-  wellBelow: 'city.summary.baseline.wellBelow',
-};
 
 function sentence(key: CitySentenceKey, params: CitySentence['params']): CitySentence {
   return { key, params };
@@ -53,9 +45,6 @@ export function citySummary(page: SummaryInput): CitySentence[] {
         speed: Math.round(drivers.windSpeedKmh),
       }),
     );
-  }
-  if (drivers.baselineCategory !== null) {
-    sentences.push(sentence(BASELINE_KEYS[drivers.baselineCategory], {}));
   }
   return sentences;
 }
