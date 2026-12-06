@@ -290,6 +290,20 @@ describe('summaryHtml', () => {
 
     expect(summaryHtml(page, t)).toEqual([]);
   });
+
+  it('drops a sentence it has no words for, as from another API version', () => {
+    const page = { ...PAGE, summary: [sentence('city.summary.level', { pm25: 11 })] };
+
+    expect(summaryHtml(page, t)).toEqual([]);
+  });
+
+  it('gives a sentence without a date the page’s day, as from an API before JOO-148', () => {
+    const page = { ...PAGE, summary: [sentence('city.summary.fires', { count: 3 })] };
+    // 4 Nov in Bangkok; the page's day is 3 Nov
+    const [html] = summaryHtml(page, t, new Date('2026-11-03T18:00:00Z'));
+
+    expect(html).toContain('day=city.dayYesterday|date=<time');
+  });
 });
 
 describe('trendDays', () => {

@@ -332,14 +332,16 @@ export async function buildCityPage(
     );
     const day = cityDay(near, means, date);
     // neither needs the other
-    const [{ drivers, complete }, nearby, hourly, hourlyTrend] = await Promise.all([
+    const [{ drivers, complete }, nearby, hourly, hourlyTrend, ownDay] = await Promise.all([
       buildDrivers(city, day, date, now, driversDeadlineMs),
       cityHeadlineFigures(nearbyCandidates(city), now, date),
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
       buildHourlyTrendDays(city.slug, dates, today),
+      // a stalled pipeline, or a date cached across Bangkok midnight, puts the day before the window
+      dates.includes(date) ? null : buildHourlyTrendDays(city.slug, [date]),
     ]);
     // the day's figure from the same series as its bar in the trend; never the stations' median
-    const blendDay = hourlyTrend.days.get(date);
+    const blendDay = (ownDay ?? hourlyTrend).days.get(date);
     const pm25 = blendDay?.pm25 ?? null;
     const headline = {
       name: city.name,
@@ -386,7 +388,11 @@ export async function buildCityPage(
     // this answers; cacheSet never throws
     await cacheSet(cacheKey, page, {
       ex:
-        complete && hourly.complete && hourlyTrend.complete && nearby.complete
+        complete &&
+        hourly.complete &&
+        hourlyTrend.complete &&
+        (ownDay?.complete ?? true) &&
+        nearby.complete
           ? CITY_CACHE_TTL_SECONDS
           : DEGRADED_CACHE_TTL_SECONDS,
     });
