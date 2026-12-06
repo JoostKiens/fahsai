@@ -140,7 +140,7 @@ export function PmBarChart({
         </div>
         <div
           ref={chartRef}
-          className="flex items-end gap-1.5 flex-1"
+          className="@container flex items-end gap-1.5 flex-1"
           style={{ height: `${barHeight + labelH}px` }}
         >
           {days.map(({ date, pm25: val, readingCount, variant = 'past', band }, i) => {
@@ -167,7 +167,7 @@ export function PmBarChart({
               ),
               <div
                 key={date}
-                className="flex flex-col items-center flex-1"
+                className="flex flex-col items-center flex-1 min-w-0"
                 onPointerEnter={(e) => {
                   if (e.pointerType !== 'mouse' || !hasData) return;
                   const col = e.currentTarget.getBoundingClientRect();
@@ -222,9 +222,16 @@ export function PmBarChart({
                     ? compactDayLabel(date, days[i - 1]?.date, locale)
                     : formatDayLabel(date, locale)}
                 </span>
-                {variant !== 'past' && (
+                {variant === 'today' && (
                   <span className="text-[10px] leading-none whitespace-nowrap text-zinc-400">
-                    {t(variant === 'today' ? 'pmChart.soFar' : 'pmChart.forecast')}
+                    {t('pmChart.soFar')}
+                  </span>
+                )}
+                {isForecast && (
+                  // equal columns: on a narrow chart "forecast" is wider than its bar
+                  <span className="text-[10px] leading-none whitespace-nowrap text-zinc-400">
+                    <span className="@min-[480px]:hidden">{t('pmChart.forecastShort')}</span>
+                    <span className="hidden @min-[480px]:inline">{t('pmChart.forecast')}</span>
                   </span>
                 )}
               </div>,

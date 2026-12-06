@@ -13,6 +13,7 @@ const HOUR_MS = 3_600_000;
 // after a deploy or an outage the page keeps the daily figure until enough hours are in.
 export const MIN_ROLLING_HOURS = 18;
 // Today so far: from 06:00 Bangkok time the day has a bar, labelled "so far" (decided 6 Dec).
+// It is banded on the 24 h scale anyway, by choice: the "so far" label carries the caveat.
 export const TODAY_MIN_HOURS = 6;
 
 export type StationValue = {

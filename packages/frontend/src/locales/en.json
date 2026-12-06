@@ -157,6 +157,7 @@
   "infoPanel.baseline.limitedHistory": "Limited data for this time of year so far — this comparison may be less reliable.",
 
   "pmChart.soFar": "so far",
+  "pmChart.forecastShort": "fcst",
   "pmChart.forecast": "forecast",
   "city.summary.levelNow": "PM2.5 in {{city}} is {{pm25}} µg/m³ ({{category}} on the Thai PCD scale), the average of Fahsai’s hourly estimates over the past day. They combine ground stations with an atmospheric model and are never shown better than the stations’ own level. That is {{multiple}} times the WHO 24-hour guideline of 15 µg/m³.",
   "city.summary.levelBlend": "PM2.5 in {{city}} {{day}} was {{pm25}} µg/m³ ({{category}} on the Thai PCD scale), from Fahsai’s hourly estimates for the day, which combine ground stations with an atmospheric model and are never shown better than the stations’ own level. That is {{multiple}} times the WHO 24-hour guideline of 15 µg/m³.",
