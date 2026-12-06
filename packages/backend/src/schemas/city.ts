@@ -95,7 +95,7 @@ const CityNearbySchema = Type.Object({
 });
 
 const CitySentenceSchema = Type.Object({
-  key: Type.String({ description: 'An i18n key, for example city.summary.level.' }),
+  key: Type.String({ description: 'An i18n key, for example city.summary.levelBlend.' }),
   params: Type.Record(Type.String(), Type.Union([Type.String(), Type.Number()]), {
     description: 'The values to put in the sentence.',
   }),
@@ -157,11 +157,11 @@ export const CityPageSchema = Type.Object({
   date: DateString,
   pm25: Type.Union([Type.Number(), Type.Null()], {
     description:
-      'The day’s figure, as in the trend: the mean of the hourly blends, or the median of the stations’ daily means (pm25Source), to one decimal (µg/m³); null when neither has a value.',
+      'The day’s figure, as in the trend: the mean of the hourly blends, to one decimal (µg/m³); null when they do not cover the day.',
   }),
   pm25Source: Type.Optional(
     Type.Union([Type.Literal('blend'), Type.Literal('stations')], {
-      description: 'Where pm25 comes from: the hourly blends, or the stations’ daily means.',
+      description: 'Where pm25 comes from: always the hourly blends (blend).',
     }),
   ),
   stationCount: Type.Number({ description: 'As the trend’s stationCount for the same day.' }),

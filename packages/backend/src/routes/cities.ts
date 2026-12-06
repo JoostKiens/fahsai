@@ -49,7 +49,7 @@ export function citiesRoutes(app: FastifyInstance): void {
     {
       schema: {
         summary: 'A city’s air quality for the newest complete day',
-        description: `The city's figure for one Bangkok day (date), a seven-day trend, the stations within radiusKm of the city centre, and nearby cities. A day's figure is the mean of its hourly blends of stations and CAMS when at least 18 hours with stations are stored, never better than the stations' own band; otherwise the median of the stations' daily means. pm25Source says which. pm25 is null when neither has a value. whoMultiple is pm25 over the WHO 24-hour guideline (${WHO_PM25_24H_UGM3} µg/m³).`,
+        description: `The city's figure for one Bangkok day (date), a seven-day trend, the stations within radiusKm of the city centre, and nearby cities. A day's figure is the mean of its hourly blends of stations and CAMS when at least 18 hours with stations are stored, never better than the stations' own band. pm25 is null when the blends do not cover the day. whoMultiple is pm25 over the WHO 24-hour guideline (${WHO_PM25_24H_UGM3} µg/m³).`,
         tags: ['cities'],
         params: Type.Object({ slug: Type.String() }),
         response: { 200: CityPageSchema, ...errorResponses(404) },

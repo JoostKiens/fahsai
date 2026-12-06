@@ -101,33 +101,23 @@ function nearbyCandidates(city: CityDef): CityDef[] {
 }
 
 /**
- * The cities' figures for one day, as each city's own page gives it: the blend day when the hourly
- * blends cover it, otherwise the stations' median from one readings query. `complete` is false
- * when a city's blend day could not be read: its figure may then be the median, not the blend.
+ * The cities' figures for one day, as each city's own page gives it: the blend day, or null when
+ * the hourly blends do not cover it. `complete` is false when a city's blend day could not be read.
  */
 export async function cityDayFigures(
   candidates: CityDef[],
   date: string,
 ): Promise<{ figures: CityNearby[]; complete: boolean }> {
-  if (candidates.length === 0) return { figures: [], complete: true };
-  const stationsByCity = await Promise.all(
-    candidates.map(async (candidate) => {
-      const [hourly, near] = await Promise.all([
-        buildHourlyTrendDays(candidate.slug, [date]),
-        fetchCityStations(candidate),
-      ]);
-      return { candidate, near, blendDays: hourly.days, isBlendRead: hourly.complete };
-    }),
+  const hourlyByCity = await Promise.all(
+    candidates.map((candidate) => buildHourlyTrendDays(candidate.slug, [date])),
   );
-  const ids = [...new Set(stationsByCity.flatMap(({ near }) => near.map((station) => station.id)))];
-  const means = stationDayMeans(await fetchReadings(ids, date, date));
   return {
-    figures: stationsByCity.map(({ candidate, near, blendDays }) => ({
+    figures: candidates.map((candidate, i) => ({
       slug: candidate.slug,
       name: candidate.name,
-      pm25: blendDays.get(date)?.pm25 ?? cityDay(near, means, date).pm25,
+      pm25: hourlyByCity[i].days.get(date)?.pm25 ?? null,
     })),
-    complete: stationsByCity.every(({ isBlendRead }) => isBlendRead),
+    complete: hourlyByCity.every((hourly) => hourly.complete),
   };
 }
 
@@ -282,16 +272,18 @@ export async function buildCityPage(
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
       buildHourlyTrendDays(city.slug, dates),
     ]);
-    // the day's figure from the same series as its bar in the trend
+    // the day's figure from the same series as its bar in the trend; never the stations' median
     const blendDay = hourlyTrend.days.get(date);
-    const dayFigure = blendDay ?? { pm25: day.pm25, stationCount: day.stationCount };
+    const pm25 = blendDay?.pm25 ?? null;
     const headline = {
       name: city.name,
       date,
-      pm25: dayFigure.pm25,
-      pm25Source: blendDay === undefined ? ('stations' as const) : ('blend' as const),
-      stationCount: dayFigure.stationCount,
-      whoMultiple: whoMultiple(dayFigure.pm25),
+      pm25,
+      // shortcut: always 'blend', so a frontend from before JOO-148 keeps the blend copy; drop it
+      // once that frontend is gone
+      pm25Source: 'blend' as const,
+      stationCount: blendDay?.stationCount ?? 0,
+      whoMultiple: whoMultiple(pm25),
       drivers,
     };
 

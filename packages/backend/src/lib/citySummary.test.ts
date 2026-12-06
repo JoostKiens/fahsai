@@ -2,10 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { CityDrivers, CityPage } from '@thailand-aq/types';
 import { citySummary } from './citySummary.js';
 
-type Input = Pick<
-  CityPage,
-  'name' | 'date' | 'pm25' | 'pm25Source' | 'stationCount' | 'whoMultiple' | 'drivers'
->;
+type Input = Pick<CityPage, 'name' | 'date' | 'pm25' | 'stationCount' | 'whoMultiple' | 'drivers'>;
 
 const DRIVERS: CityDrivers = {
   originInDataArea: true,
@@ -36,19 +33,15 @@ describe('citySummary', () => {
     expect(citySummary(page({ pm25: null, whoMultiple: null, stationCount: 0 }))).toEqual([]);
   });
 
-  it('opens with the dated level, how many stations it rests on, and the WHO multiple', () => {
+  it('opens with the dated level of the blend, how many stations it rests on, and the WHO multiple', () => {
     expect(citySummary(page())[0]).toEqual({
-      key: 'city.summary.level',
+      key: 'city.summary.levelBlend',
       params: { city: 'Chiang Mai', date: '2026-11-03', pm25: 27, count: 3, multiple: 1.8 },
     });
   });
 
-  it('names the blend as the source on a day the hourly blends cover', () => {
-    expect(citySummary(page({ pm25Source: 'blend' }))[0].key).toBe('city.summary.levelBlend');
-  });
-
   it('says only the level when there are no drivers', () => {
-    expect(keys(page({ drivers: null }))).toEqual(['city.summary.level']);
+    expect(keys(page({ drivers: null }))).toEqual(['city.summary.levelBlend']);
   });
 
   it('reports the fires detected along the air’s path, as a count', () => {

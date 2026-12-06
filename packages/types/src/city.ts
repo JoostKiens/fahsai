@@ -129,6 +129,7 @@ export interface CityStationHour {
   measuredAt: string;
 }
 
+/** Always 'blend' since JOO-148; 'stations' (the stations' median) is no longer sent */
 export type CityPm25Source = 'blend' | 'stations';
 
 export interface CityPage extends CityListItem {
@@ -142,7 +143,7 @@ export interface CityPage extends CityListItem {
   date: string;
   /**
    * The day's figure, as in the trend: the mean of the day's hourly blends when at least 18 hours are
-   * stored, otherwise the median of the stations' daily means; null when neither has a value
+   * stored; otherwise null
    */
   pm25: number | null;
   /** Where pm25 comes from; absent on pages built before it existed, which were all 'stations' */

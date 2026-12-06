@@ -127,12 +127,11 @@ describe('cityMeta', () => {
     expect(meta.title).toContain('Chiang Mai');
     expect(meta.title).toContain('11');
     expect(meta.description).toContain('2026-11-03');
-    expect(meta.description).toContain('17 ground stations');
     expect(meta.canonical).toBe('https://fahsai.fyi/city/chiang-mai');
   });
 
-  it('names the hourly estimates, not a station median, on a day the blends cover', () => {
-    const meta = cityMeta({ ...PAGE, pm25Source: 'blend' }, t);
+  it('names the hourly estimates, not a station median', () => {
+    const meta = cityMeta(PAGE, t);
 
     expect(meta.description).toContain(
       'hourly estimates that combine ground stations with the CAMS model',
@@ -239,7 +238,7 @@ describe('summaryHtml', () => {
   it('puts the day in a <time> element, and the PCD band next to the figure', () => {
     const page = {
       ...PAGE,
-      summary: [sentence('city.summary.level', { date: '2026-11-03', pm25: 11 })],
+      summary: [sentence('city.summary.levelBlend', { date: '2026-11-03', pm25: 11 })],
     };
 
     const [html] = summaryHtml(page, t);
@@ -248,21 +247,10 @@ describe('summaryHtml', () => {
     expect(html).toContain('category=pcd.excellent');
   });
 
-  it('bands the figure of the blend sentence too', () => {
-    const page = {
-      ...PAGE,
-      summary: [sentence('city.summary.levelBlend', { date: '2026-11-03', pm25: 11 })],
-    };
-
-    const [html] = summaryHtml(page, t);
-
-    expect(html).toContain('category=pcd.excellent');
-  });
-
   it('shows the figure whole but bands it from the decimal', () => {
     const page = {
       ...PAGE,
-      summary: [sentence('city.summary.level', { date: '2026-11-03', pm25: 25.4 })],
+      summary: [sentence('city.summary.levelBlend', { date: '2026-11-03', pm25: 25.4 })],
     };
 
     const [html] = summaryHtml(page, t);

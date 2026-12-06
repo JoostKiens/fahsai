@@ -82,12 +82,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
             set:html={
               page.now
                 ? t('city.metaLineNow', { time: formatHour(page.now.latest.validAt, lang) })
-                : page.pm25Source === 'blend'
-                  ? t('city.metaLineBlend', { date: timeHtml(page.date) })
-                  : t('city.metaLine' as never, {
-                      date: timeHtml(page.date),
-                      count: page.stationCount,
-                    })
+                : t('city.metaLineBlend', { date: timeHtml(page.date) })
             }
           />
         )

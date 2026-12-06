@@ -56,9 +56,6 @@ function isCityPage(body: unknown): body is CityPage {
     (page.radiusKm === undefined || typeof page.radiusKm === 'number') &&
     typeof page.stationCount === 'number' &&
     isNumberOrNull(page.pm25) &&
-    (page.pm25Source === undefined ||
-      page.pm25Source === 'blend' ||
-      page.pm25Source === 'stations') &&
     isNumberOrNull(page.whoMultiple) &&
     Array.isArray(page.stations) &&
     Array.isArray(page.trend) &&
@@ -119,7 +116,7 @@ export function cityUrl(slug: string): string {
  * so the title and description say which day it is.
  */
 export function cityMeta(page: CityPage, t: i18n['t']) {
-  const { name, pm25, date, stationCount, now } = page;
+  const { name, pm25, date, now } = page;
   if (now !== null) {
     const nowPm25 = Math.round(now.pm25);
     return {
@@ -136,9 +133,7 @@ export function cityMeta(page: CityPage, t: i18n['t']) {
     description:
       pm25 === null
         ? t('city.metaDescriptionNoData', { name, date })
-        : page.pm25Source === 'blend'
-          ? t('city.metaDescriptionBlend', { name, pm25: Math.round(pm25), date })
-          : t('city.metaDescription', { name, pm25: Math.round(pm25), date, count: stationCount }),
+        : t('city.metaDescriptionBlend', { name, pm25: Math.round(pm25), date }),
     canonical: cityUrl(page.slug),
   };
 }
@@ -349,7 +344,7 @@ export function summaryHtml(page: CityPage, t: i18n['t']): string[] {
     if (typeof params.date === 'string') {
       values.date = timeHtml(params.date);
     }
-    const isLevel = key === 'city.summary.level' || key === 'city.summary.levelBlend';
+    const isLevel = key === 'city.summary.levelBlend';
     if (isLevel && typeof params.pm25 === 'number') {
       values.category = t(pm25ToPcdBand(params.pm25).key as never);
       values.pm25 = Math.round(params.pm25); // shown whole, banded from the decimal
