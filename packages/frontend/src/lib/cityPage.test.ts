@@ -15,7 +15,7 @@ import {
   formatHour,
   listedMeasured,
   listedStations,
-  nowSourcesKey,
+  howWeGotIt,
   nowWhoMultiple,
   summaryHtml,
   trendDays,
@@ -438,9 +438,29 @@ describe('the hourly value', () => {
     expect(nowWhoMultiple(NOW)).toBe(3);
   });
 
-  it('says stations only when CAMS has no value', () => {
-    expect(nowSourcesKey({ ...NOW.latest, camsPm25: null })).toBe('city.nowStationsOnly');
-    expect(nowSourcesKey(NOW.latest)).toBe('city.nowSources');
+  it('says how the latest hour was blended, with shares that add up to 100', () => {
+    const latest = { ...NOW.latest, stationCount: 103, stationWeight: 0.981, camsPm25: 18.4 };
+
+    expect(howWeGotIt(latest)[0]).toEqual({
+      key: 'city.how.blend',
+      params: { count: 103, stationShare: 98, camsShare: 2, cams: 18 },
+    });
+  });
+
+  it('says stations only when CAMS has no value, and CAMS only when no station reported', () => {
+    expect(howWeGotIt({ ...NOW.latest, camsPm25: null })[0].key).toBe('city.how.stationsOnly');
+    expect(howWeGotIt({ ...NOW.latest, stationCount: 0, stationWeight: 0 })[0].key).toBe(
+      'city.how.camsOnly',
+    );
+  });
+
+  it('counts the stations left out as faulty, and says nothing of them when there are none', () => {
+    const keys = (excludedStationIds?: string[]) =>
+      howWeGotIt({ ...NOW.latest, excludedStationIds }).map(({ key }) => key);
+
+    expect(keys(['a', 'b', 'c'])).toContain('city.how.excluded');
+    expect(keys([])).not.toContain('city.how.excluded');
+    expect(keys(undefined)).not.toContain('city.how.excluded');
   });
 
   it('lists measured stations highest first, with their distance', () => {

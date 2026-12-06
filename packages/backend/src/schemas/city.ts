@@ -126,6 +126,9 @@ const CityNowSchema = Type.Object({
       description: 'The stations’ share of the blend; the rest is CAMS.',
     }),
     camsPm25: NullableNumber,
+    excludedStationIds: Type.Optional(
+      Type.Array(Type.String(), { description: 'The stations left out as faulty.' }),
+    ),
   }),
 });
 

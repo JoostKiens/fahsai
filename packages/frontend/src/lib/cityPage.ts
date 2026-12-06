@@ -285,9 +285,30 @@ export function forecastDayLabel(date: string, lang = 'en'): string {
   });
 }
 
-/** The i18n key that says what the latest hourly value was made from; takes `count`. */
-export function nowSourcesKey({ camsPm25 }: CityNow['latest']): string {
-  return camsPm25 === null ? 'city.nowStationsOnly' : 'city.nowSources';
+type Sentence = { key: string; params: Record<string, number> };
+
+/**
+ * "How we got this number": the latest hour's inputs, as i18n keys with their values. The shares
+ * are whole percentages that add up to 100.
+ */
+export function howWeGotIt(latest: CityNow['latest']): Sentence[] {
+  const excluded = latest.excludedStationIds?.length ?? 0;
+  return [
+    inputsSentence(latest),
+    ...(excluded > 0 ? [{ key: 'city.how.excluded', params: { count: excluded } }] : []),
+    { key: 'city.how.mean', params: {} },
+  ];
+}
+
+function inputsSentence({ stationCount, stationWeight, camsPm25 }: CityNow['latest']): Sentence {
+  if (camsPm25 === null) return { key: 'city.how.stationsOnly', params: { count: stationCount } };
+  const cams = Math.round(camsPm25);
+  if (stationCount === 0) return { key: 'city.how.camsOnly', params: { cams } };
+  const stationShare = Math.round(stationWeight * 100);
+  return {
+    key: 'city.how.blend',
+    params: { count: stationCount, stationShare, camsShare: 100 - stationShare, cams },
+  };
 }
 
 /** The time of day in Thailand, for example "13:00 ICT". */

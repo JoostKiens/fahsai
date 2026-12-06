@@ -2,7 +2,7 @@
 import type { CityNow } from '@thailand-aq/types';
 import type { i18n } from 'i18next';
 import PcdBadge from './PcdBadge.astro';
-import { formatHour, nowSourcesKey, nowWhoMultiple } from '@/lib/cityPage';
+import { formatHour, howWeGotIt, nowWhoMultiple } from '@/lib/cityPage';
 
 interface Props {
   now: CityNow;
@@ -31,6 +31,8 @@ const { latest } = now;
 <p class="text-[13px] text-zinc-300">
   {t('city.nowLatest', { time: formatHour(latest.validAt, lang), pm25: Math.round(latest.pm25) })}
 </p>
-<p class="text-[11px] text-zinc-400">
-  {t(nowSourcesKey(latest) as never, { count: latest.stationCount })} · {t('pcd.scaleName')}
-</p>
+<p class="text-[11px] text-zinc-400">{t('pcd.scaleName')}</p>
+<div class="flex flex-col gap-1 border-t border-zinc-800 pt-3 text-xs leading-relaxed text-zinc-300">
+  <h2 class="font-semibold text-zinc-200">{t('city.how.title')}</h2>
+  <p>{howWeGotIt(latest).map(({ key, params }) => t(key as never, params)).join(' ')}</p>
+</div>

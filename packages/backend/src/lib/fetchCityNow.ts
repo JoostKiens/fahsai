@@ -29,6 +29,8 @@ type CityHourRow = {
   station_count: number;
   station_weight: number;
   cams_pm25: number | null;
+  /** null on rows written before they were stored */
+  excluded_station_ids: string[] | null;
 };
 
 export type NewestBlend = {
@@ -72,7 +74,9 @@ export async function fetchCityNow(slug: string, now: Date): Promise<CityNow | n
   // at most 24 rows: one per hour
   const { data, error } = await supabase
     .from('city_pm25_hourly')
-    .select('valid_at, pm25, station_median, station_count, station_weight, cams_pm25')
+    .select(
+      'valid_at, pm25, station_median, station_count, station_weight, cams_pm25, excluded_station_ids',
+    )
     .eq('city_slug', slug)
     .gt('valid_at', new Date(now.getTime() - WINDOW_MS).toISOString())
     .lte('valid_at', now.toISOString())
@@ -128,6 +132,7 @@ export function cityNowFromRows(rows: readonly CityHourRow[], now: Date): CityNo
       stationCount: latest.station_count,
       stationWeight: latest.station_weight,
       camsPm25: latest.cams_pm25,
+      excludedStationIds: latest.excluded_station_ids ?? [],
     },
   };
 }

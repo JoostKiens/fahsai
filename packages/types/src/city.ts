@@ -86,6 +86,8 @@ export interface CityNowLatest {
   /** The stations' share of the blend, 0 to 1; the rest is CAMS */
   stationWeight: number;
   camsPm25: number | null;
+  /** The stations left out as faulty; absent before JOO-148 */
+  excludedStationIds?: string[];
 }
 
 /** The modelled value close to now: stations and CAMS, blended every hour */

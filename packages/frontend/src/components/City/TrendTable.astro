@@ -16,6 +16,8 @@ const { trend, t } = Astro.props;
     <tr class="text-left text-[11px] text-zinc-400">
       <th class="py-1.5 font-medium">{t('city.colDate')}</th>
       <th class="py-1.5 text-right font-medium">{t('city.colPm25')}</th>
+      <th class="py-1.5 text-right font-medium">{t('city.colHours')}</th>
+      <th class="py-1.5 text-right font-medium">{t('city.colStationShare')}</th>
     </tr>
   </thead>
   <tbody>
@@ -26,6 +28,10 @@ const { trend, t } = Astro.props;
             <time datetime={day.date}>{formatDay(day.date)}</time>
           </td>
           <td class="py-1.5 text-right font-mono">{day.pm25 === null ? t('city.noReading') : Math.round(day.pm25)}</td>
+          <td class="py-1.5 text-right font-mono">{day.hours ?? ''}</td>
+          <td class="py-1.5 text-right font-mono">
+            {day.stationWeight === undefined ? '' : `${Math.round(day.stationWeight * 100)}%`}
+          </td>
         </tr>
       ))
     }

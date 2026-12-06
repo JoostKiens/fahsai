@@ -465,6 +465,7 @@ describe('GET /api/v1/cities against a real database', () => {
           stationCount: 2,
           stationWeight: 0.5,
           camsPm25: 18,
+          excludedStationIds: [],
         },
       });
       expect(page.measured).toEqual([

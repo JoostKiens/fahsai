@@ -168,6 +168,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
                 <>
                   <h2 class={headingClass}>{t('city.measuredWithin', { km: page.radiusKm })}</h2>
                   <StationsTable stations={measuredStations} t={t} />
+                  <p class="text-xs text-zinc-400">{t('city.measuredNote')}</p>
                 </>
               ) : (
                 <>
