@@ -5,13 +5,17 @@ import { useTranslation } from 'react-i18next';
 import type { StationDayHistory } from '@thailand-aq/types';
 import { TWEEN_ENTER } from '@/utils/animation';
 import { pm25ToRgb, pm25ToSoftRgb, type RGB } from '@/utils/aqiColors';
-import { pm25ToPcdBand } from '@/utils/pcdBands';
+import { PCD_BANDS, pm25ToPcdBand } from '@/utils/pcdBands';
 import { niceMax } from '@/utils/niceMax';
 import { dateLocale } from '@/utils/locale';
 
 /** The bar height the info panel uses, in px */
 export const DEFAULT_BAR_H = 72;
 export const DAY_LABEL_H = 20;
+// a second label line, for "so far" and "forecast"
+const KIND_LABEL_H = 14;
+// more bars than this and a label gives the day only, with the month where it changes
+const MAX_FULL_LABELS = 8;
 
 /** A day as its short label, for example 24 Oct */
 export function formatDayLabel(isoDate: string, locale: string): string {
@@ -22,8 +26,16 @@ export function formatDayLabel(isoDate: string, locale: string): string {
   });
 }
 
-/** What a bar needs of a day; a day without readings (readingCount 0) keeps its label, no bar */
-export type PmBarDay = Pick<StationDayHistory, 'date' | 'pm25' | 'readingCount'>;
+/**
+ * What a bar needs of a day; a day without readings (readingCount 0) keeps its label, no bar.
+ * `variant` places the day in time: over ('past', the default), today so far, or a forecast, which
+ * is hatched and outlined so it never reads as measured. `band` colours a PCD bar when the safety
+ * rule raised it above the band of pm25.
+ */
+export type PmBarDay = Pick<StationDayHistory, 'date' | 'pm25' | 'readingCount'> & {
+  variant?: 'past' | 'today' | 'forecast';
+  band?: number;
+};
 
 type TooltipState = { value: number; x: number; y: number } | null;
 
@@ -48,9 +60,9 @@ function BarTooltip({ value, x, y }: { value: number; x: number; y: number }) {
 }
 
 /** The fill and the edge colour of a bar */
-function barColors(pm25: number, scale: 'epa' | 'pcd'): [RGB, RGB] {
+function barColors(pm25: number, scale: 'epa' | 'pcd', band?: number): [RGB, RGB] {
   if (scale === 'pcd') {
-    const { rgb } = pm25ToPcdBand(pm25);
+    const { rgb } = (band === undefined ? undefined : PCD_BANDS[band]) ?? pm25ToPcdBand(pm25);
     return [rgb, rgb];
   }
   return [pm25ToSoftRgb(pm25), pm25ToRgb(pm25)];
@@ -72,8 +84,12 @@ export function PmBarChart({
   /** Height of the tallest possible bar, in px */
   barHeight?: number;
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const locale = dateLocale(i18n.language);
+  const hasKinds = days.some((d) => d.variant !== undefined && d.variant !== 'past');
+  const labelH = hasKinds ? DAY_LABEL_H + KIND_LABEL_H : DAY_LABEL_H;
+  const isCompact = days.length > MAX_FULL_LABELS;
+  const firstForecast = days.find((d) => d.variant === 'forecast')?.date;
 
   const maxPm25 = niceMax(Math.max(...days.map((d) => d.pm25), 1)).max;
   const [tooltip, setTooltip] = useState<TooltipState>(null);
@@ -117,7 +133,7 @@ export function PmBarChart({
       <div className="flex items-stretch gap-1">
         <div
           className="flex flex-col justify-between text-[11px] text-zinc-500 font-mono text-right shrink-0"
-          style={{ paddingBottom: `${DAY_LABEL_H}px` }}
+          style={{ paddingBottom: `${labelH}px` }}
         >
           <span>{Math.round(maxPm25)}</span>
           <span>0</span>
@@ -125,16 +141,30 @@ export function PmBarChart({
         <div
           ref={chartRef}
           className="flex items-end gap-1.5 flex-1"
-          style={{ height: `${barHeight + DAY_LABEL_H}px` }}
+          style={{ height: `${barHeight + labelH}px` }}
         >
-          {days.map(({ date, pm25: val, readingCount }) => {
+          {days.map(({ date, pm25: val, readingCount, variant = 'past', band }, i) => {
             const barH =
               readingCount > 0 ? Math.max(2, Math.round((val / maxPm25) * barHeight)) : 0;
-            const [[sr, sg, sb], [r, g, b]] = barColors(val, scale);
+            const [[sr, sg, sb], [r, g, b]] = barColors(val, scale, band);
             const isActive = activeDate === date;
             const hasData = readingCount > 0;
+            const isForecast = variant === 'forecast';
+            const edge = `1px ${isForecast ? 'dashed' : 'solid'} rgb(${r},${g},${b})`;
+            const fill = isForecast
+              ? `repeating-linear-gradient(135deg, rgba(${sr},${sg},${sb},0.45) 0 3px, transparent 3px 7px)`
+              : `linear-gradient(to bottom, rgba(${sr},${sg},${sb},0.7), rgba(${sr},${sg},${sb},0.1))`;
 
-            return (
+            return [
+              date === firstForecast && (
+                // "now": the measured days before it, the forecast after
+                <div
+                  key="now"
+                  aria-hidden="true"
+                  className="self-stretch border-l border-dashed border-zinc-500"
+                  style={{ marginBottom: `${labelH}px` }}
+                />
+              ),
               <div
                 key={date}
                 className="flex flex-col items-center flex-1"
@@ -176,10 +206,10 @@ export function PmBarChart({
                     marginTop: `${barHeight - barH}px`,
                     ...(hasData
                       ? {
-                          background: `linear-gradient(to bottom, rgba(${sr},${sg},${sb},0.7), rgba(${sr},${sg},${sb},0.1))`,
-                          borderLeft: `1px solid rgb(${r},${g},${b})`,
-                          borderTop: `1px solid rgb(${r},${g},${b})`,
-                          borderRight: `1px solid rgb(${r},${g},${b})`,
+                          background: fill,
+                          borderLeft: edge,
+                          borderTop: edge,
+                          borderRight: edge,
                           borderRadius: '5px 5px 0 0',
                         }
                       : {}),
@@ -188,13 +218,26 @@ export function PmBarChart({
                 <span
                   className={`text-[11px] whitespace-nowrap mt-1 ${hasData ? 'text-zinc-300' : 'text-zinc-500'}`}
                 >
-                  {formatDayLabel(date, locale)}
+                  {isCompact
+                    ? compactDayLabel(date, days[i - 1]?.date, locale)
+                    : formatDayLabel(date, locale)}
                 </span>
-              </div>
-            );
+                {variant !== 'past' && (
+                  <span className="text-[10px] leading-none whitespace-nowrap text-zinc-400">
+                    {t(variant === 'today' ? 'pmChart.soFar' : 'pmChart.forecast')}
+                  </span>
+                )}
+              </div>,
+            ];
           })}
         </div>
       </div>
     </>
   );
+}
+
+/** A day as a short label among many bars: "29 Nov" on the first and where the month changes, else "30" */
+function compactDayLabel(isoDate: string, previous: string | undefined, locale: string): string {
+  const isNewMonth = previous === undefined || previous.slice(0, 7) !== isoDate.slice(0, 7);
+  return isNewMonth ? formatDayLabel(isoDate, locale) : String(Number(isoDate.slice(8, 10)));
 }
