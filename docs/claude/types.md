@@ -23,8 +23,9 @@ export type RateLimit = { reason: RateLimitReason; resetAtMs: number };
 // the code and reason lists are also exported as ERROR_CODES / RATE_LIMIT_REASONS
 
 // city.ts -- what GET /api/v1/cities/:slug returns (the city pages); see packages/types/src/city.ts
-// CityPage: one Bangkok day (the newest complete day), pm25 = median of the stations' daily means,
-// stations[], a 7-day trend[], drivers (null when the trajectory context is unavailable), summary[]
+// CityPage: now (the hourly headline), the newest complete day's figure (pm25, from the hourly
+// blends; null without them) and drivers (null when the trajectory context is unavailable),
+// stations[], a 7-day trend[] (the calendar days before today, from the blends), summary[]
 // (CitySentence {key, params}: i18n keys listed in CITY_SENTENCE_KEYS in packages/consts, the
 // frontend owns the words) and nearby[]. CityListItem {slug, name, country} is what GET
 // /api/v1/cities lists.
