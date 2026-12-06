@@ -40,7 +40,8 @@ vi.mock('../lib/fetchCityNow.js', async (importOriginal) => {
 });
 
 // The newest complete day: yesterday in Bangkok, as the trend is the calendar days before today.
-const DATE = getYesterdayBkk();
+// Set again before each test, so a run across Bangkok midnight moves it with the trend window.
+let DATE = getYesterdayBkk();
 const dayBefore = (days: number) => offsetDate(DATE, -days);
 // One degree of latitude is about 111.2 km.
 const KM = 1 / 111.2;
@@ -104,6 +105,7 @@ async function get(url: string) {
 
 describe('GET /api/v1/cities against a real database', () => {
   beforeEach(async () => {
+    DATE = getYesterdayBkk();
     await clearTables();
     redisGet.mockReset().mockResolvedValue(null);
     redisSet.mockReset().mockResolvedValue('OK');
@@ -366,6 +368,19 @@ describe('GET /api/v1/cities against a real database', () => {
       ]);
       // the page's own day has no hourly blends: it has no figure
       expect(page).toMatchObject({ pm25: null, stationCount: 0 });
+    });
+
+    it('gives the day figure of a newest complete day older than the trend', async () => {
+      // a stalled pipeline: the newest complete day is a week before the trend's first
+      const stalled = dayBefore(7);
+      getLatestCompleteDate.mockResolvedValue(stalled);
+      await seedChiangMai();
+      await seed('city_pm25_hourly', blendDayOn('chiang-mai', stalled, 45));
+
+      const page = (await get('/api/v1/cities/chiang-mai')).json<CityPage>();
+
+      expect(page).toMatchObject({ date: stalled, pm25: 45, stationCount: 4 });
+      expect(page.trend.map((day) => day.date)).not.toContain(stalled);
     });
 
     it('takes the day’s figure from the hourly blends once they cover the day', async () => {
