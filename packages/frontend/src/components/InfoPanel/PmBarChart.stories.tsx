@@ -77,7 +77,7 @@ export const CityWithForecast: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.hover(canvas.getByText('6/12'));
     await expect(
-      await within(document.body).findByText('So far, to 21:00 ICT'),
+      await within(document.body).findByText('Since midnight, to 21:00 ICT'),
     ).toBeInTheDocument();
     await userEvent.hover(canvas.getByText('7/12'));
     await expect(await within(document.body).findByText('Forecast')).toBeInTheDocument();

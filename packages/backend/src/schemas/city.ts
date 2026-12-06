@@ -67,6 +67,12 @@ const CityTrendDaySchema = Type.Object({
         'PCD band index after the safety rule (never better than the stations’ median); absent without a figure.',
     }),
   ),
+  until: Type.Optional(
+    Type.String({
+      description:
+        'The end of the latest hour in the day’s mean (ISO): for today, how far it goes; absent without a figure.',
+    }),
+  ),
 });
 
 const CityDriversSchema = Type.Object({

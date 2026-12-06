@@ -52,6 +52,8 @@ export interface CityTrendDay {
    * without a figure
    */
   band?: number;
+  /** The end of the latest hour in the day's mean (ISO); absent on a day without a figure */
+  until?: string;
 }
 
 import type { BaselineCategory } from './baseline';

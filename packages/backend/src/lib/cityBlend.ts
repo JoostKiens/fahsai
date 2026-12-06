@@ -192,6 +192,8 @@ export type CityBlendDay = {
   stationWeight: number;
   /** PCD band index, after the safety rule: it can be worse than the band of pm25 */
   band: number;
+  /** The end of the latest hour in the mean, ISO: for today, how far "so far" goes */
+  until: string;
 };
 
 /**
@@ -226,6 +228,7 @@ export function cityDaysFromHours(
       hours: rolling.hours,
       stationWeight: Math.round(mean(dayHours.map((h) => h.stationWeight)) * 100) / 100,
       band: rolling.band,
+      until: new Date(Math.max(...dayHours.map((h) => Date.parse(h.validAt)))).toISOString(),
     });
   }
   return days;

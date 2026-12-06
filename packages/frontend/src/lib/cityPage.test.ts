@@ -330,12 +330,10 @@ describe('trendDays', () => {
       { date: '2026-11-05', pm25: 40, band: 3, hours: 24 },
     ],
   };
-  const NOW_LATEST = { validAt: '2026-11-04T05:00:00Z' } as NonNullable<CityPage['now']>['latest'];
 
-  it('marks today as so far, with its hours, the latest hour and the raised band', () => {
+  it('marks today as so far, with its hours, its own latest hour and the raised band', () => {
     const page = {
       ...PAGE,
-      now: { ...PAGE.now, latest: NOW_LATEST } as CityPage['now'],
       trend: [
         {
           date: '2026-11-04',
@@ -344,6 +342,7 @@ describe('trendDays', () => {
           stationCount: 5,
           hours: 12,
           band: 2,
+          until: '2026-11-04T05:00:00Z',
         },
       ],
     };

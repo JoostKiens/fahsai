@@ -208,7 +208,16 @@ describe('cityDaysFromHours', () => {
       hours: 24,
       stationWeight: 0.6,
       band: 2,
+      until: new Date(BKK_MIDNIGHT_MS + 24 * HOUR_MS).toISOString(),
     });
+  });
+
+  it('gives the end of the latest hour in the mean, so today says how far it goes', () => {
+    const hours = fullDay(30).slice(0, 6).reverse();
+
+    expect(cityDaysFromHours(hours, { partialDate: '2026-11-27' }).get('2026-11-27')?.until).toBe(
+      new Date(BKK_MIDNIGHT_MS + 6 * HOUR_MS).toISOString(),
+    );
   });
 
   it("gives the stations' mean share of the day's blends, to two decimals", () => {

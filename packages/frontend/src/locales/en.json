@@ -156,8 +156,8 @@
   "infoPanel.baseline.yearCurve": "Seasonal pattern",
   "infoPanel.baseline.limitedHistory": "Limited data for this time of year so far — this comparison may be less reliable.",
 
-  "pmChart.soFar": "So far",
-  "pmChart.soFarTo": "So far, to {{time}}",
+  "pmChart.sinceMidnight": "Since midnight",
+  "pmChart.sinceMidnightTo": "Since midnight, to {{time}}",
   "pmChart.forecast": "Forecast",
   "pmChart.forecastRestOfDay": "Forecast for the rest of the day",
   "city.summary.levelNow": "PM2.5 in {{city}} is {{pm25}} µg/m³ ({{category}} on the Thai PCD scale), the average of Fahsai’s hourly estimates over the past day. They combine ground stations with an atmospheric model and are never shown better than the stations’ own level. That is {{multiple}} times the WHO 24-hour guideline of 15 µg/m³.",
