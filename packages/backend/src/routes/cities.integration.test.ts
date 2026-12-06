@@ -328,9 +328,11 @@ describe('GET /api/v1/cities against a real database', () => {
         ['edge', 30],
       ]);
       // the trend is the hourly blends only, and there are none
+      // then today so far
       expect(page.trend.map((day) => [day.date, day.pm25, day.stationCount])).toEqual(
-        [6, 5, 4, 3, 2, 1, 0].map((days) => [dayBefore(days), null, 0]),
+        [6, 5, 4, 3, 2, 1, 0, -1].map((days) => [dayBefore(days), null, 0]),
       );
+      expect(page.trend.at(-1)?.kind).toBe('today');
       expect(page.summary).toEqual([]);
       // every city within 250 km, nearest first; a city without blends has no figure
       expect(page.nearby).toEqual([
@@ -359,7 +361,7 @@ describe('GET /api/v1/cities against a real database', () => {
 
       const page = (await get('/api/v1/cities/chiang-mai')).json<CityPage>();
 
-      expect(page.trend.slice(4).map((day) => [day.date, day.pm25, day.stationCount])).toEqual([
+      expect(page.trend.slice(4, 7).map((day) => [day.date, day.pm25, day.stationCount])).toEqual([
         [dayBefore(2), null, 0], // one hour is too few, and the stations' median never stands in
         [dayBefore(1), 42, 4],
         [DATE, null, 0],
@@ -384,8 +386,9 @@ describe('GET /api/v1/cities against a real database', () => {
         stationCount: 4,
         whoMultiple: 3,
       });
-      expect(page.trend.at(-1)).toEqual({
+      expect(page.trend.at(-2)).toEqual({
         date: DATE,
+        kind: 'past',
         pm25: 45,
         stationCount: 4,
         hours: 24,
@@ -535,8 +538,8 @@ describe('GET /api/v1/cities against a real database', () => {
       expect(page.forecast).toEqual({
         issuedAt: at(0),
         factor: 1.5,
+        // today is left out: the trend has it, as so far
         days: [
-          { date: day(0), pm25: 20, band: 1, hours: 24 },
           { date: day(1), pm25: 30, band: 2, hours: 24 },
           { date: day(2), pm25: 80, band: 4, hours: 24 },
         ],

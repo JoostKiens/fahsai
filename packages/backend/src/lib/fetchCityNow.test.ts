@@ -83,9 +83,9 @@ describe('cityForecastFromRows', () => {
   it('takes the newest issue only, banded per day', () => {
     const forecast = cityForecastFromRows(
       [
-        forecastRow(NEWEST, '2026-11-24', 20),
-        forecastRow(NEWEST, '2026-11-25', 40),
-        forecastRow(OLDER, '2026-11-24', 99),
+        forecastRow(NEWEST, '2026-11-25', 20),
+        forecastRow(NEWEST, '2026-11-26', 40),
+        forecastRow(OLDER, '2026-11-25', 99),
       ],
       NOW,
     );
@@ -94,21 +94,24 @@ describe('cityForecastFromRows', () => {
       issuedAt: '2026-11-24T12:00:00.000Z',
       factor: 1.4,
       days: [
-        { date: '2026-11-24', pm25: 20, band: 1, hours: 24 },
-        { date: '2026-11-25', pm25: 40, band: 3, hours: 24 },
+        { date: '2026-11-25', pm25: 20, band: 1, hours: 24 },
+        { date: '2026-11-26', pm25: 40, band: 3, hours: 24 },
       ],
     });
   });
 
-  it('drops days already over in Bangkok', () => {
-    // 18:00Z on 24 Nov is 01:00 on 25 Nov in Bangkok
-    const lateNow = new Date('2026-11-24T18:00:00Z');
+  it('leaves out today in Bangkok: the trend has it, as "so far"', () => {
+    // 12:50Z on 24 Nov is 19:50 on 24 Nov in Bangkok
     const forecast = cityForecastFromRows(
       [forecastRow(NEWEST, '2026-11-24', 20), forecastRow(NEWEST, '2026-11-25', 40)],
-      lateNow,
+      NOW,
     );
 
     expect(forecast?.days.map((d) => d.date)).toEqual(['2026-11-25']);
+  });
+
+  it('is null when only today is left', () => {
+    expect(cityForecastFromRows([forecastRow(NEWEST, '2026-11-24', 20)], NOW)).toBeNull();
   });
 
   it('is null without rows', () => {

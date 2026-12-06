@@ -439,8 +439,8 @@ GET /api/v1/cities/:slug
   faulty); null with fewer than 18 hours in the window or when the latest hour is more than 2 h old,
   and the page then shows the day figure, named as that day. pm25 = the day figure for `date`: the
   mean of its hourly blends, never the stations' median; null when the blends do not cover the day
-  (pm25Source is always 'blend'). trend = the 7 calendar days before today (Bangkok), from the
-  blends only: per day the mean of its hourly blends (cityDaysFromHours in lib/cityBlend.ts), with
+  (pm25Source is always 'blend'). trend = the 7 calendar days before today (Bangkok), then today
+  so far (kind 'today', from at least 6 hours: TODAY_MIN_HOURS), from the blends only: per day the mean of its hourly blends (cityDaysFromHours in lib/cityBlend.ts), with
   its band (the safety rule can raise it, as on now; the number stays the blend), the hours and the
   stations' mean share; null when fewer than 18 hours are stored. pm25 and the day figures of
   nearby cities carry the same band. nearby = cities within 250 km, nearest
@@ -455,8 +455,8 @@ GET /api/v1/cities/:slug
   row for today. measured = each footprint station's latest hourly value from the last 2 h
   (station_readings_hourly), without the sporadic stations and the newest blend's
   excluded_station_ids. forecast = the newest anchored forecast issued in the last 2 h
-  (city_forecast_daily): per Bangkok day from today on, the mean, its PCD band and the hours in it;
-  null when there is none. summary = neutral sentences as i18n keys with numbers
+  (city_forecast_daily): per Bangkok day after today (today is in the trend), the mean, its PCD
+  band and the hours in it; null when there is none. summary = neutral sentences as i18n keys with numbers
   (lib/citySummary.ts): the level now (levelNow, with the hero's band), or the day figure dated
   (levelBlend) without it; then, dated with `date`, the fire count along the path (only when the
   path stayed inside the data area, else a note that it began outside) and the wind. Params are
