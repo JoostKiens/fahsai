@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { StationDayHistory } from '@thailand-aq/types';
 import { TWEEN_ENTER } from '@/utils/animation';
 import { pm25ToRgb, pm25ToSoftRgb, type RGB } from '@/utils/aqiColors';
-import { pm25ToPcdBand } from '@/utils/pcdBands';
+import { PCD_BANDS, pm25ToPcdBand } from '@/utils/pcdBands';
 import { niceMax } from '@/utils/niceMax';
 import { dateLocale } from '@/utils/locale';
 
@@ -23,7 +23,10 @@ export function formatDayLabel(isoDate: string, locale: string): string {
 }
 
 /** What a bar needs of a day; a day without readings (readingCount 0) keeps its label, no bar */
-export type PmBarDay = Pick<StationDayHistory, 'date' | 'pm25' | 'readingCount'>;
+export type PmBarDay = Pick<StationDayHistory, 'date' | 'pm25' | 'readingCount'> & {
+  /** Colours a PCD bar when the safety rule raised it above the band of pm25 */
+  band?: number;
+};
 
 type TooltipState = { value: number; x: number; y: number } | null;
 
@@ -48,9 +51,9 @@ function BarTooltip({ value, x, y }: { value: number; x: number; y: number }) {
 }
 
 /** The fill and the edge colour of a bar */
-function barColors(pm25: number, scale: 'epa' | 'pcd'): [RGB, RGB] {
+function barColors(pm25: number, scale: 'epa' | 'pcd', band?: number): [RGB, RGB] {
   if (scale === 'pcd') {
-    const { rgb } = pm25ToPcdBand(pm25);
+    const { rgb } = (band === undefined ? undefined : PCD_BANDS[band]) ?? pm25ToPcdBand(pm25);
     return [rgb, rgb];
   }
   return [pm25ToSoftRgb(pm25), pm25ToRgb(pm25)];
@@ -127,10 +130,10 @@ export function PmBarChart({
           className="flex items-end gap-1.5 flex-1"
           style={{ height: `${barHeight + DAY_LABEL_H}px` }}
         >
-          {days.map(({ date, pm25: val, readingCount }) => {
+          {days.map(({ date, pm25: val, readingCount, band }) => {
             const barH =
               readingCount > 0 ? Math.max(2, Math.round((val / maxPm25) * barHeight)) : 0;
-            const [[sr, sg, sb], [r, g, b]] = barColors(val, scale);
+            const [[sr, sg, sb], [r, g, b]] = barColors(val, scale, band);
             const isActive = activeDate === date;
             const hasData = readingCount > 0;
 

@@ -42,6 +42,18 @@ describe('PmBarChart on the server', () => {
     expect(pcd).not.toContain('rgb(240,210,50)');
   });
 
+  it('colours a PCD bar by the band it is given, which the safety rule can raise', () => {
+    const html = renderToString(
+      <I18nextProvider i18n={createI18n('en')}>
+        <PmBarChart
+          days={[{ date: '2026-11-01', pm25: 30, readingCount: 1, band: 3 }]}
+          scale="pcd"
+        />
+      </I18nextProvider>,
+    );
+    expect(html).toContain('rgb(255,162,0)'); // PCD Unhealthy, not the Moderate of 30
+  });
+
   it('is 72 px tall by default and takes its height from barHeight', () => {
     expect(render()).toContain('height:92px'); // 72 + the day labels
     expect(render(140)).toContain('height:160px');

@@ -1,5 +1,5 @@
 import type { CityNow, CityPage, CitySentence, CityStationDay } from '@thailand-aq/types';
-import { MS_PER_DAY, WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
+import { CITY_SENTENCE_KEYS, MS_PER_DAY, WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
 import type { i18n } from 'i18next';
 import { SITE } from '@/lib/site';
 import { fetchApi, type FetchOptions } from '@/lib/serverFetch';
@@ -324,15 +324,18 @@ export function formatHour(iso: string, lang = 'en'): string {
 
 /** The trend as the bar chart takes it: a day nobody reported has no bar, not a bar of 0. */
 export function trendDays(page: CityPage): PmBarDay[] {
-  return page.trend.map(({ date, pm25, stationCount }) => ({
+  return page.trend.map(({ date, pm25, stationCount, band }) => ({
     date,
     pm25: pm25 ?? 0,
     readingCount: pm25 === null ? 0 : stationCount,
+    // the safety rule can raise a day above the band of its number, as the hero shows it
+    ...(band === undefined ? {} : { band }),
   }));
 }
 
-// a key is plain words and dots; anything else is not one of ours and is not put in the page
-const PLAIN_KEY = /^[A-Za-z][\w.]*$/;
+// only the keys this frontend has words for: anything else (markup, or a key from an API version
+// before or after this one) is not put in the page
+const SENTENCE_KEYS: ReadonlySet<string> = new Set(CITY_SENTENCE_KEYS);
 
 function escapeHtml(text: string): string {
   return text
@@ -372,16 +375,16 @@ export function keyTiles(page: CityPage): KeyTile[] {
  */
 export function summaryHtml(page: CityPage, t: i18n['t'], now = new Date()): string[] {
   return page.summary.flatMap(({ key, params }: CitySentence) => {
-    if (!PLAIN_KEY.test(key)) return [];
+    if (!SENTENCE_KEYS.has(key)) return [];
 
     const values: Record<string, string | number> = {};
     for (const [name, value] of Object.entries(params)) {
       values[name] = typeof value === 'string' ? escapeHtml(value) : value;
     }
-    if (typeof params.date === 'string') {
-      values.date = timeHtml(params.date);
-      values.day = dayLabelHtml(params.date, t, now);
-    }
+    // an API from before the sentences carried their day: they are about the page's day
+    const date = typeof params.date === 'string' ? params.date : page.date;
+    values.date = timeHtml(date);
+    values.day = dayLabelHtml(date, t, now);
     const isLevel = key === 'city.summary.levelNow' || key === 'city.summary.levelBlend';
     if (isLevel && typeof params.pm25 === 'number') {
       // the API's band can be raised above the figure's own (the safety rule), as the hero shows it
