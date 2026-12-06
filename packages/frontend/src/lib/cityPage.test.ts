@@ -11,7 +11,6 @@ import {
   dayLabelHtml,
   fetchCityPage,
   formatDay,
-  forecastDayLabel,
   formatHour,
   listedMeasured,
   listedStations,
@@ -308,7 +307,7 @@ describe('summaryHtml', () => {
 });
 
 describe('trendDays', () => {
-  it('keeps a day nobody reported as a day without readings', () => {
+  it('keeps a day without a figure as a day without a bar', () => {
     const page = {
       ...PAGE,
       trend: [
@@ -319,14 +318,93 @@ describe('trendDays', () => {
 
     expect(trendDays(page)).toEqual([
       { date: '2026-11-02', pm25: 0, readingCount: 0 },
-      { date: '2026-11-03', pm25: 11, readingCount: 17 },
+      { date: '2026-11-03', pm25: 11, readingCount: 1 },
     ]);
   });
 
-  it('carries the band the safety rule raised, so the bar is coloured as the hero', () => {
-    const page = { ...PAGE, trend: [{ date: '2026-11-03', pm25: 30, stationCount: 4, band: 3 }] };
+  const FORECAST = {
+    issuedAt: '2026-11-04T05:00:00Z',
+    factor: 1,
+    days: [
+      { date: '2026-11-04', pm25: 35, band: 2, hours: 12 },
+      { date: '2026-11-05', pm25: 40, band: 3, hours: 24 },
+    ],
+  };
+  const NOW_LATEST = { validAt: '2026-11-04T05:00:00Z' } as NonNullable<CityPage['now']>['latest'];
 
-    expect(trendDays(page)).toEqual([{ date: '2026-11-03', pm25: 30, readingCount: 4, band: 3 }]);
+  it('marks today as so far, with its hours, the latest hour and the raised band', () => {
+    const page = {
+      ...PAGE,
+      now: { ...PAGE.now, latest: NOW_LATEST } as CityPage['now'],
+      trend: [
+        {
+          date: '2026-11-04',
+          kind: 'today' as const,
+          pm25: 30,
+          stationCount: 5,
+          hours: 12,
+          band: 2,
+        },
+      ],
+    };
+
+    expect(trendDays(page)).toEqual([
+      {
+        date: '2026-11-04',
+        pm25: 30,
+        readingCount: 1,
+        variant: 'today',
+        hours: 12,
+        asOf: '2026-11-04T05:00:00Z',
+        band: 2,
+      },
+    ]);
+  });
+
+  it('follows today with the forecast days after it', () => {
+    const page = {
+      ...PAGE,
+      trend: [{ date: '2026-11-04', kind: 'today' as const, pm25: 30, stationCount: 5 }],
+      forecast: FORECAST,
+    };
+
+    expect(trendDays(page).slice(1)).toEqual([
+      { date: '2026-11-05', pm25: 40, readingCount: 1, variant: 'forecast', hours: 24, band: 3 },
+    ]);
+  });
+
+  it('shows the forecast for the rest of today until today has a figure so far', () => {
+    const page = {
+      ...PAGE,
+      trend: [{ date: '2026-11-04', kind: 'today' as const, pm25: null, stationCount: 0 }],
+      forecast: FORECAST,
+    };
+
+    expect(trendDays(page)[0]).toEqual({
+      date: '2026-11-04',
+      pm25: 35,
+      readingCount: 1,
+      variant: 'forecast',
+      hours: 12,
+      band: 2,
+    });
+  });
+
+  it('leaves out a forecast day the trend already has', () => {
+    const page = {
+      ...PAGE,
+      trend: [{ date: '2026-11-04', pm25: 30, stationCount: 5 }],
+      forecast: {
+        issuedAt: '2026-11-04T05:00:00Z',
+        factor: 1,
+        days: [
+          { date: '2026-11-04', pm25: 35, band: 2, hours: 10 },
+          { date: '2026-11-05', pm25: 40, band: 2, hours: 24 },
+        ],
+      },
+    };
+
+    expect(trendDays(page).map(({ date }) => date)).toEqual(['2026-11-04', '2026-11-05']);
   });
 });
 
@@ -425,10 +503,6 @@ describe('the hourly value', () => {
     });
 
     expect(await fetchCityPage('chiang-mai', { fetchFn })).toEqual({ status: 'unavailable' });
-  });
-
-  it('labels forecast days by weekday and date, never as today', () => {
-    expect(forecastDayLabel('2026-11-27')).toBe('Fri 27 Nov');
   });
 
   it('is unavailable when a forecast lacks its hours or factor', async () => {

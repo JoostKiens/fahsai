@@ -12,6 +12,9 @@ const HOUR_MS = 3_600_000;
 // Below this many hours the mean is not a 24-hour value, so it is not banded on PCD's 24 h scale:
 // after a deploy or an outage the page keeps the daily figure until enough hours are in.
 export const MIN_ROLLING_HOURS = 18;
+// Today so far: from 06:00 Bangkok time the day has a bar, labelled "so far" (decided 6 Dec).
+// It is banded on the 24 h scale anyway, by choice: the "so far" label carries the caveat.
+export const TODAY_MIN_HOURS = 6;
 
 export type StationValue = {
   id: string;
@@ -153,10 +156,13 @@ export type CityRollingValue = {
  * The headline value: the mean of the hourly blends over the last 24 h, banded as PCD does. Safety
  * rule: the band is never better than the band of the stations' median over the same hours, so
  * CAMS reading low in heavy haze cannot make a city look cleaner than its stations say. The caller
- * passes only the hours inside the window; null with fewer than MIN_ROLLING_HOURS of them.
+ * passes only the hours inside the window; null with fewer than `minHours` of them.
  */
-export function cityRollingValue(hours: readonly CityHour[]): CityRollingValue | null {
-  if (hours.length < MIN_ROLLING_HOURS) return null;
+export function cityRollingValue(
+  hours: readonly CityHour[],
+  minHours = MIN_ROLLING_HOURS,
+): CityRollingValue | null {
+  if (hours.length < minHours) return null;
   const pm25 = mean(hours.map((h) => h.pm25));
   const medians = hours.flatMap((h) => (h.stationMedian === null ? [] : [h.stationMedian]));
   const blendBand = pcdBandIndex(pm25);
@@ -192,10 +198,13 @@ export type CityBlendDay = {
  * The 7-day history from the hourly blends: per Bangkok day, the mean of its hourly blends, read as
  * cityRollingValue reads the last 24 h, so the number is always the blend. On a day the safety rule
  * raises, only the band is raised, as on the headline value. A day with fewer than
- * MIN_ROLLING_HOURS hours, or with no station in any hour (CAMS alone, a model figure that would pass
- * for a measured one), is left out, for the caller to fill from the station days.
+ * MIN_ROLLING_HOURS hours (TODAY_MIN_HOURS for `partialDate`, the day still going on), or with no
+ * station in any hour (CAMS alone, a model figure that would pass for a measured one), is left out.
  */
-export function cityDaysFromHours(hours: readonly CityHourOfDay[]): Map<string, CityBlendDay> {
+export function cityDaysFromHours(
+  hours: readonly CityHourOfDay[],
+  { partialDate }: { partialDate?: string } = {},
+): Map<string, CityBlendDay> {
   const byDate = new Map<string, CityHourOfDay[]>();
   for (const hour of hours) {
     // the hour ending at 00:00 belongs to the day before
@@ -205,7 +214,10 @@ export function cityDaysFromHours(hours: readonly CityHourOfDay[]): Map<string, 
 
   const days = new Map<string, CityBlendDay>();
   for (const [date, dayHours] of byDate) {
-    const rolling = cityRollingValue(dayHours);
+    const rolling = cityRollingValue(
+      dayHours,
+      date === partialDate ? TODAY_MIN_HOURS : MIN_ROLLING_HOURS,
+    );
     const stationCount = Math.max(...dayHours.map((h) => h.stationCount));
     if (rolling === null || stationCount === 0) continue;
     days.set(date, {

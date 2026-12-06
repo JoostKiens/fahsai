@@ -216,6 +216,16 @@ describe('cityDaysFromHours', () => {
     expect(cityDaysFromHours(hours).get('2026-11-27')?.stationWeight).toBe(0.67);
   });
 
+  it('gives the day still going on a figure from 6 hours, and not from fewer', () => {
+    const sixHours = fullDay(30).slice(0, 6);
+
+    expect(
+      cityDaysFromHours(sixHours, { partialDate: '2026-11-27' }).get('2026-11-27')?.hours,
+    ).toBe(6);
+    expect(cityDaysFromHours(sixHours.slice(0, 5), { partialDate: '2026-11-27' }).size).toBe(0);
+    expect(cityDaysFromHours(sixHours).size).toBe(0);
+  });
+
   it('counts the hours in the mean', () => {
     expect(cityDaysFromHours(fullDay(30).slice(0, 20)).get('2026-11-27')?.hours).toBe(20);
   });

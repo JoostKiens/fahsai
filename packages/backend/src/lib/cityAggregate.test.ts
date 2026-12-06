@@ -95,15 +95,20 @@ describe('blendTrend', () => {
   it('gives one entry per date, oldest first, from the blend days', () => {
     const days = new Map([['2026-11-03', blendDay]]);
     expect(blendTrend(['2026-11-02', '2026-11-03'], days)).toEqual([
-      { date: '2026-11-02', pm25: null, stationCount: 0 },
-      { date: '2026-11-03', ...blendDay },
+      { date: '2026-11-02', kind: 'past', pm25: null, stationCount: 0 },
+      { date: '2026-11-03', kind: 'past', ...blendDay },
     ]);
   });
 
   it('gives a day without a blend no figure', () => {
     expect(blendTrend(['2026-11-02'], new Map())).toEqual([
-      { date: '2026-11-02', pm25: null, stationCount: 0 },
+      { date: '2026-11-02', kind: 'past', pm25: null, stationCount: 0 },
     ]);
+  });
+
+  it('marks today, the day still going on', () => {
+    const trend = blendTrend(['2026-11-02', '2026-11-03'], new Map(), '2026-11-03');
+    expect(trend.map((day) => day.kind)).toEqual(['past', 'today']);
   });
 });
 

@@ -272,11 +272,13 @@ async function buildNow(
 async function buildHourlyTrendDays(
   slug: string,
   dates: string[],
+  partialDate?: string,
 ): Promise<{ days: Map<string, CityBlendDay>; complete: boolean }> {
   const since = bangkokMidnightIso(dates[0]);
   const until = bangkokMidnightIso(offsetDate(dates[dates.length - 1], 1));
   try {
-    return { days: cityDaysFromHours(await fetchCityHours(slug, since, until)), complete: true };
+    const hours = await fetchCityHours(slug, since, until);
+    return { days: cityDaysFromHours(hours, { partialDate }), complete: true };
   } catch (err) {
     logger.warn({ err, slug }, 'city page: no hourly trend');
     return { days: new Map(), complete: false };
@@ -317,9 +319,10 @@ export async function buildCityPage(
     if (cached) return cached;
 
     const near = await fetchCityStations(city);
-    // the calendar days before today, whatever the newest complete day: the blends cover each day
-    // within the hour after it ends
-    const dates = lastDays(offsetDate(bangkokDateString(now), -1), TREND_DAYS);
+    // the seven calendar days before today, then today so far, whatever the newest complete day:
+    // the blends cover each day within the hour after it ends
+    const today = bangkokDateString(now);
+    const dates = [...lastDays(offsetDate(today, -1), TREND_DAYS), today];
     const means = stationDayMeans(
       await fetchReadings(
         near.map((station) => station.id),
@@ -333,7 +336,7 @@ export async function buildCityPage(
       buildDrivers(city, day, date, now, driversDeadlineMs),
       cityHeadlineFigures(nearbyCandidates(city), now, date),
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
-      buildHourlyTrendDays(city.slug, dates),
+      buildHourlyTrendDays(city.slug, dates, today),
       // a stalled pipeline, or a date cached across Bangkok midnight, puts the day before the window
       dates.includes(date) ? null : buildHourlyTrendDays(city.slug, [date]),
     ]);
@@ -368,7 +371,7 @@ export async function buildCityPage(
       pm25Source: headline.pm25Source,
       stationCount: headline.stationCount,
       stations: day.stations,
-      trend: blendTrend(dates, hourlyTrend.days),
+      trend: blendTrend(dates, hourlyTrend.days, today),
       drivers,
       summary: citySummary(headline),
       nearby: nearbyCandidates(city).map(({ slug, name }) => ({

@@ -28,7 +28,7 @@ export const Week: Story = {};
 // Hovering a bar shows its rounded value in a tooltip portalled to <body>.
 export const HoverShowsValue: Story = {
   play: async ({ canvas, userEvent }) => {
-    const [lastBarLabel] = canvas.getAllByText('24 Oct');
+    const [lastBarLabel] = canvas.getAllByText('24/10');
     await userEvent.hover(lastBarLabel);
     await expect(await within(document.body).findByText('22')).toHaveTextContent('22 µg/m³');
   },

@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { I18nextProvider } from 'react-i18next';
 import { createI18n } from '@/i18n-instance';
-import { PmBarChart } from './PmBarChart';
+import { PmBarChart, type PmBarDay } from './PmBarChart';
 
 const DAYS = [
   { date: '2026-11-01', pm25: 26, readingCount: 3 },
@@ -12,10 +12,10 @@ const DAYS = [
   { date: '2026-11-03', pm25: 11, readingCount: 2 },
 ];
 
-function render(barHeight?: number, scale?: 'epa' | 'pcd'): string {
+function render(barHeight?: number, scale?: 'epa' | 'pcd', days: PmBarDay[] = DAYS): string {
   return renderToString(
     <I18nextProvider i18n={createI18n('en')}>
-      <PmBarChart days={DAYS} barHeight={barHeight} scale={scale} />
+      <PmBarChart days={days} barHeight={barHeight} scale={scale} />
     </I18nextProvider>,
   );
 }
@@ -24,8 +24,9 @@ describe('PmBarChart on the server', () => {
   it('renders the day labels and the y-axis in the HTML', () => {
     const html = render();
 
-    expect(html).toContain('1 Nov');
-    expect(html).toContain('3 Nov');
+    expect(html).toContain('>Sun<'); // 1 Nov 2026
+    expect(html).toContain('>1/11<');
+    expect(html).toContain('>3/11<');
     expect(html).toContain('>30<'); // niceMax of 26
     expect(html).not.toContain('µg/m³'); // the tooltip only exists after a pointer touches a bar
   });
@@ -55,7 +56,39 @@ describe('PmBarChart on the server', () => {
   });
 
   it('is 72 px tall by default and takes its height from barHeight', () => {
-    expect(render()).toContain('height:92px'); // 72 + the day labels
-    expect(render(140)).toContain('height:160px');
+    expect(render()).toContain('height:104px'); // 72 + the day labels
+    expect(render(140)).toContain('height:172px');
+  });
+
+  describe('the city page week, with today and the forecast', () => {
+    const WEEK: PmBarDay[] = [
+      { date: '2026-11-30', pm25: 20, readingCount: 9, band: 3 },
+      { date: '2026-12-01', pm25: 20, readingCount: 9, variant: 'today' },
+      { date: '2026-12-02', pm25: 20, readingCount: 1, variant: 'forecast' },
+    ];
+
+    it('colours a bar by the band it is given, which the safety rule can raise', () => {
+      expect(render(undefined, 'pcd', WEEK)).toContain('rgb(255,162,0)'); // PCD Unhealthy
+    });
+
+    it('hatches and dashes a forecast bar, so it never reads as measured', () => {
+      const html = render(undefined, 'pcd', WEEK);
+      expect(html).toContain('repeating-linear-gradient');
+      expect(html).toContain('dashed');
+    });
+
+    it('puts a strip under today that fills with its hours, and no label', () => {
+      const html = render(undefined, 'pcd', [
+        { date: '2026-12-01', pm25: 20, readingCount: 1, variant: 'today', hours: 6 },
+      ]);
+      expect(html).toContain('width:25%');
+      expect(html).not.toContain('so far');
+    });
+
+    it('leaves a chart without today or a forecast as it was: no strip, no dashes', () => {
+      const html = render();
+      expect(html).not.toContain('dashed');
+      expect(html).not.toContain('width:');
+    });
   });
 });

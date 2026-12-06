@@ -42,11 +42,16 @@ const CityTrendDaySchema = Type.Object({
   date: DateString,
   pm25: Type.Union([Type.Number(), Type.Null()], {
     description:
-      'The mean of the day’s hourly blends when at least 18 hours are stored; otherwise null.',
+      'The mean of the day’s hourly blends when at least 18 hours are stored (6 for today); otherwise null.',
   }),
   stationCount: Type.Number({
     description: 'The most stations any hour’s blend used; 0 on a day without a figure.',
   }),
+  kind: Type.Optional(
+    Type.Union([Type.Literal('past'), Type.Literal('today')], {
+      description: 'today: the day still going on, from at least 6 hours so far.',
+    }),
+  ),
   hours: Type.Optional(
     Type.Integer({ description: 'Hourly blends in the day’s mean; absent without a figure.' }),
   ),
@@ -148,7 +153,10 @@ const CityForecastSchema = Type.Object({
       band: Type.Integer({ minimum: 0, maximum: 4, description: 'Thai PCD band of pm25.' }),
       hours: Type.Integer({ description: 'Forecast hours in the mean; today counts those left.' }),
     }),
-    { description: 'Today (Bangkok) if any hours are left, then the next days.' },
+    {
+      description:
+        'Today (Bangkok) if any hours are left, then the next days. The page shows today until the trend has a figure so far.',
+    },
   ),
 });
 
@@ -190,7 +198,7 @@ export const CityPageSchema = Type.Object({
     description: 'Every station of the city, nearest first.',
   }),
   trend: Type.Array(CityTrendDaySchema, {
-    description: 'The seven calendar days before today (Bangkok), oldest first.',
+    description: 'The seven calendar days before today (Bangkok), oldest first, then today so far.',
   }),
   drivers: Type.Union([CityDriversSchema, Type.Null()], {
     description: 'What the day’s trajectory and fires say; null when it could not be computed.',

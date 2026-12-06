@@ -31,7 +31,12 @@ export interface CityStationDay {
 
 export interface CityTrendDay {
   date: string;
-  /** The mean of the day's hourly blends when at least 18 hours are stored; otherwise null */
+  /** 'today': the day still going on, its mean so far; absent before JOO-148 */
+  kind?: 'past' | 'today';
+  /**
+   * The mean of the day's hourly blends when at least 18 hours are stored (6 for today); otherwise
+   * null
+   */
   pm25: number | null;
   /**
    * The most stations any hour's blend used, after co-located stations are merged and outliers
@@ -163,7 +168,7 @@ export interface CityPage extends CityListItem {
   /** As CityTrendDay.stationCount for the same day */
   stationCount: number;
   stations: CityStationDay[];
-  /** The seven calendar days before today (Bangkok), oldest first */
+  /** The seven calendar days before today (Bangkok), oldest first, then today so far */
   trend: CityTrendDay[];
   drivers: CityDrivers | null;
   /** Dated, neutral sentences about the day; empty when no station reported */

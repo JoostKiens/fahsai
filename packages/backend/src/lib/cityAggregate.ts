@@ -77,15 +77,18 @@ export function cityDay(
 
 /**
  * One entry per date, in the order of `dates`, from the days the hourly blends cover
- * (cityDaysFromHours). A day they do not cover has no figure: never the stations' median.
+ * (cityDaysFromHours). A day they do not cover has no figure: never the stations' median. `today`,
+ * the day still going on, is marked so.
  */
 export function blendTrend(
   dates: string[],
   blendDays: ReadonlyMap<string, CityBlendDay>,
+  today?: string,
 ): CityTrendDay[] {
   return dates.map((date) => {
+    const kind = date === today ? ('today' as const) : ('past' as const);
     const day = blendDays.get(date);
-    return day === undefined ? { date, pm25: null, stationCount: 0 } : { date, ...day };
+    return day === undefined ? { date, kind, pm25: null, stationCount: 0 } : { date, kind, ...day };
   });
 }
 

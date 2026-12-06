@@ -10,7 +10,6 @@ import { HeaderIsland } from '@/islands/HeaderIsland';
 import { CityChartIsland } from '@/islands/CityChartIsland';
 import PcdBadge from '@/components/City/PcdBadge.astro';
 import NowValue from '@/components/City/NowValue.astro';
-import ForecastDays from '@/components/City/ForecastDays.astro';
 import { createI18n } from '@/i18n-instance';
 import { cityCopyGroup } from '@/lib/cityCopy';
 import {
@@ -26,6 +25,7 @@ import {
   listedStations,
   summaryHtml,
   trendDays,
+  trendRows,
 } from '@/lib/cityPage';
 import { fetchCityList } from '@/lib/sitemap';
 
@@ -142,24 +142,19 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
             </div>
           </section>
 
-          {page.forecast && (
-            <section class={`${cardClass} flex flex-col gap-3`}>
-              <h2 class={headingClass}>{t('city.forecastTitle')}</h2>
-              <ForecastDays forecast={page.forecast} lang={lang} t={t} />
-            </section>
-          )}
-
           <KeyTiles tiles={keyTiles(page)} day={dayLabelHtml(page.date, t)} t={t} />
 
           <section class="flex flex-wrap items-start gap-4">
             <div class={`${cardClass} flex flex-[1_1_420px] flex-col gap-3`}>
               <h2 class={headingClass}>
-                {t('city.trend')} <span class="font-mono text-xs font-normal text-zinc-500">µg/m³</span>
+                {t(page.forecast ? 'city.trendWithForecast' : 'city.trend')}{' '}
+                <span class="font-mono text-xs font-normal text-zinc-500">µg/m³</span>
               </h2>
               <CityChartIsland client:visible lang={lang} days={trendDays(page)} barHeight={140} />
+              {page.forecast && <p class="text-[11px] text-zinc-400">{t('city.forecastNote')}</p>}
               <details class="text-[13px] text-zinc-300">
                 <summary class="cursor-pointer text-xs text-zinc-400">{t('city.showTable')}</summary>
-                <TrendTable trend={page.trend} t={t} />
+                <TrendTable rows={trendRows(page)} t={t} />
               </details>
             </div>
 
