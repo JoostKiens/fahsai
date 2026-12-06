@@ -100,18 +100,18 @@ describe('cityForecastFromRows', () => {
     });
   });
 
-  it('leaves out today in Bangkok: the trend has it, as "so far"', () => {
+  it('starts at today in Bangkok, leaving out the days already over', () => {
     // 12:50Z on 24 Nov is 19:50 on 24 Nov in Bangkok
     const forecast = cityForecastFromRows(
-      [forecastRow(NEWEST, '2026-11-24', 20), forecastRow(NEWEST, '2026-11-25', 40)],
+      [
+        forecastRow(NEWEST, '2026-11-23', 10),
+        forecastRow(NEWEST, '2026-11-24', 20),
+        forecastRow(NEWEST, '2026-11-25', 40),
+      ],
       NOW,
     );
 
-    expect(forecast?.days.map((d) => d.date)).toEqual(['2026-11-25']);
-  });
-
-  it('is null when only today is left', () => {
-    expect(cityForecastFromRows([forecastRow(NEWEST, '2026-11-24', 20)], NOW)).toBeNull();
+    expect(forecast?.days.map((d) => d.date)).toEqual(['2026-11-24', '2026-11-25']);
   });
 
   it('is null without rows', () => {

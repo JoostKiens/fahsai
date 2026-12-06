@@ -538,8 +538,8 @@ describe('GET /api/v1/cities against a real database', () => {
       expect(page.forecast).toEqual({
         issuedAt: at(0),
         factor: 1.5,
-        // today is left out: the trend has it, as so far
         days: [
+          { date: day(0), pm25: 20, band: 1, hours: 24 },
           { date: day(1), pm25: 30, band: 2, hours: 24 },
           { date: day(2), pm25: 80, band: 4, hours: 24 },
         ],

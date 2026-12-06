@@ -121,7 +121,7 @@ export interface CityForecastDay {
   pm25: number;
   /** PCD band index of pm25, 0 = Excellent … 4 = Very unhealthy */
   band: number;
-  /** Forecast hours in the mean */
+  /** Forecast hours in the mean: fewer for today, which only counts the hours still to come */
   hours: number;
 }
 
@@ -131,7 +131,7 @@ export interface CityForecast {
   issuedAt: string;
   /** blend / CAMS for that hour, clamped to 0.5–2 */
   factor: number;
-  /** The days after today (Bangkok), in order; today is in the trend, as "so far" */
+  /** Today (if any hours are left), then the next days, in order */
   days: CityForecastDay[];
 }
 

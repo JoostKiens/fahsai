@@ -185,8 +185,8 @@ type ForecastRow = {
 };
 
 /**
- * The newest forecast issued in the last 2 h, for the days after today (today is in the trend, as
- * "so far"); null when none.
+ * The newest forecast issued in the last 2 h, from today on (today: the hours still to come; the
+ * page shows it until today has a figure so far); null when none.
  */
 export async function fetchCityForecast(slug: string, now: Date): Promise<CityForecast | null> {
   // a few issues of 3 days each
@@ -209,7 +209,7 @@ export function cityForecastFromRows(rows: readonly ForecastRow[], now: Date): C
   if (newest === undefined) return null;
   const today = bangkokDateString(now);
   const days = rows
-    .filter((r) => r.issued_at === newest.issued_at && r.day > today)
+    .filter((r) => r.issued_at === newest.issued_at && r.day >= today)
     .map((r) => ({ date: r.day, pm25: r.pm25, band: pcdBandIndex(r.pm25), hours: r.hours }));
   if (days.length === 0) return null;
   return { issuedAt: new Date(newest.issued_at).toISOString(), factor: newest.factor, days };

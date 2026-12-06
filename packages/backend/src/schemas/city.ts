@@ -151,9 +151,12 @@ const CityForecastSchema = Type.Object({
       date: DateString,
       pm25: Type.Number({ description: 'Mean of the anchored hourly forecast (µg/m³).' }),
       band: Type.Integer({ minimum: 0, maximum: 4, description: 'Thai PCD band of pm25.' }),
-      hours: Type.Integer({ description: 'Forecast hours in the mean.' }),
+      hours: Type.Integer({ description: 'Forecast hours in the mean; today counts those left.' }),
     }),
-    { description: 'The days after today (Bangkok); today is in the trend, as so far.' },
+    {
+      description:
+        'Today (Bangkok) if any hours are left, then the next days. The page shows today until the trend has a figure so far.',
+    },
   ),
 });
 

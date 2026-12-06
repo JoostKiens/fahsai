@@ -455,7 +455,7 @@ GET /api/v1/cities/:slug
   row for today. measured = each footprint station's latest hourly value from the last 2 h
   (station_readings_hourly), without the sporadic stations and the newest blend's
   excluded_station_ids. forecast = the newest anchored forecast issued in the last 2 h
-  (city_forecast_daily): per Bangkok day after today (today is in the trend), the mean, its PCD
+  (city_forecast_daily): per Bangkok day from today on (today: the hours left), the mean, its PCD
   band and the hours in it; null when there is none. summary = neutral sentences as i18n keys with numbers
   (lib/citySummary.ts): the level now (levelNow, with the hero's band), or the day figure dated
   (levelBlend) without it; then, dated with `date`, the fire count along the path (only when the
