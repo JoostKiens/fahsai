@@ -7,6 +7,8 @@ import { buildCityPage } from '../lib/buildCityPage.js';
 import { fetchCityCamsAt } from '../lib/fetchCityCams.js';
 import { fetchCityHours, fetchCityNow } from '../lib/fetchCityNow.js';
 import { citiesRoutes } from './cities.js';
+import { bangkokMidnightUtcMs, getYesterdayBkk } from '../utils/bkkDate.js';
+import { offsetDate } from '../utils/trajectory.js';
 
 const { redisGet, redisSet } = vi.hoisted(() => ({ redisGet: vi.fn(), redisSet: vi.fn() }));
 vi.mock('../cache/client.js', () => ({ redis: { get: redisGet, set: redisSet } }));
@@ -37,7 +39,10 @@ vi.mock('../lib/fetchCityNow.js', async (importOriginal) => {
   };
 });
 
-const DATE = '2026-10-17';
+// The newest complete day: yesterday in Bangkok, as the trend is the calendar days before today.
+// Set again before each test, so a run across Bangkok midnight moves it with the trend window.
+let DATE = getYesterdayBkk();
+const dayBefore = (days: number) => offsetDate(DATE, -days);
 // One degree of latitude is about 111.2 km.
 const KM = 1 / 111.2;
 const CHIANG_MAI = { lat: 18.7883, lng: 98.9853 };
@@ -76,6 +81,20 @@ function reading(stationId: string, date: string, value: number) {
   return { station_id: stationId, value, measured_at: `${date}T05:00:00Z` };
 }
 
+// The 24 hourly blends of one Bangkok day, so the day has a blend figure.
+function blendDayOn(citySlug: string, date: string, pm25: number) {
+  const midnight = bangkokMidnightUtcMs(date);
+  return Array.from({ length: 24 }, (_, i) => ({
+    city_slug: citySlug,
+    valid_at: new Date(midnight + (i + 1) * HOUR_MS).toISOString(),
+    pm25,
+    station_median: pm25,
+    station_count: 4,
+    station_weight: 2 / 3,
+    cams_pm25: pm25,
+  }));
+}
+
 async function get(url: string) {
   const app = buildTestApp();
   void app.register(citiesRoutes, { prefix: '/api/v1' });
@@ -86,6 +105,7 @@ async function get(url: string) {
 
 describe('GET /api/v1/cities against a real database', () => {
   beforeEach(async () => {
+    DATE = getYesterdayBkk();
     await clearTables();
     redisGet.mockReset().mockResolvedValue(null);
     redisSet.mockReset().mockResolvedValue('OK');
@@ -148,8 +168,7 @@ describe('GET /api/v1/cities against a real database', () => {
     });
 
     it('gives each city the figure and band its page headlines', async () => {
-      await seed('stations', [station('lamphun', LAMPHUN)]);
-      await seed('station_readings', [reading('lamphun', DATE, 33)]);
+      await seed('city_pm25_hourly', blendDayOn('lamphun', DATE, 33));
       // Chiang Mai's blends read 20 (band 1), its stations 40 (band 3): the band is raised, as on the page
       await seed('city_pm25_hourly', lastDayOfBlends('chiang-mai', 20, 40));
 
@@ -164,13 +183,12 @@ describe('GET /api/v1/cities against a real database', () => {
         'chiang-mai': [20, 3], // the hourly value
         'chiang-rai': [null, null],
         lampang: [null, null],
-        lamphun: [33, 2], // no hourly value: the day figure, and its band
+        lamphun: [33, 2], // no hourly value: the blend day, and its band
       });
     });
 
     it('matches what each city page headlines', async () => {
-      await seed('stations', [station('lamphun', LAMPHUN)]);
-      await seed('station_readings', [reading('lamphun', DATE, 33)]);
+      await seed('city_pm25_hourly', blendDayOn('lamphun', DATE, 33));
       await seed('city_pm25_hourly', lastDayOfBlends('chiang-mai', 20, 40));
 
       const index = (await get('/api/v1/cities')).json<CityIndex>();
@@ -214,9 +232,10 @@ describe('GET /api/v1/cities against a real database', () => {
     });
 
     it('falls back to the day figure, says the list is incomplete, and caches it for a minute when a value fails', async () => {
-      await seed('stations', [station('near', CHIANG_MAI, 1)]);
-      await seed('station_readings', [reading('near', DATE, 45)]);
-      await seed('city_pm25_hourly', lastDayOfBlends('lamphun', 30));
+      await seed('city_pm25_hourly', [
+        ...blendDayOn('chiang-mai', DATE, 45),
+        ...lastDayOfBlends('lamphun', 30),
+      ]);
       vi.mocked(fetchCityNow).mockImplementation(async (slug, now) => {
         if (slug === 'chiang-mai') throw new Error('supabase down');
         const actual =
@@ -236,14 +255,14 @@ describe('GET /api/v1/cities against a real database', () => {
       expect(redisSet.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ ex: 60 }]);
     });
 
-    it('says the list is incomplete when a day figure may lack its blend day', async () => {
-      await seed('stations', [station('lamphun', LAMPHUN)]);
-      await seed('station_readings', [reading('lamphun', DATE, 33)]);
+    it('says the list is incomplete when a blend day could not be read', async () => {
+      await seed('city_pm25_hourly', blendDayOn('lamphun', DATE, 33));
       vi.mocked(fetchCityHours).mockRejectedValue(new Error('timeout'));
 
       const index = (await get('/api/v1/cities')).json<CityIndex>();
 
-      expect(byCity(index).lamphun).toEqual([33, 2]);
+      // never the stations' median in its place
+      expect(byCity(index).lamphun).toEqual([null, null]);
       expect(index.complete).toBe(false);
     });
 
@@ -279,14 +298,14 @@ describe('GET /api/v1/cities against a real database', () => {
         reading('lamphun', DATE, 33),
         reading('bangkok', DATE, 41),
         // the three days before: only two stations report
-        reading('near', '2026-10-16', 14),
-        reading('mid', '2026-10-16', 18),
-        reading('near', '2026-10-15', 50),
-        // 2026-10-14 to 2026-10-11: nobody
+        reading('near', dayBefore(1), 14),
+        reading('mid', dayBefore(1), 18),
+        reading('near', dayBefore(2), 50),
+        // the four days before that: nobody
       ]);
     }
 
-    it('gives the day’s median of the stations within 20 km, with the trend and nearby cities', async () => {
+    it('gives no figure without blends, never the stations’ median, and lists the stations within 20 km', async () => {
       await seedChiangMai();
 
       const res = await get('/api/v1/cities/chiang-mai');
@@ -300,9 +319,9 @@ describe('GET /api/v1/cities against a real database', () => {
         zoom: 10,
         radiusKm: 20,
         date: DATE,
-        pm25: 20,
-        stationCount: 3,
-        whoMultiple: 1.3,
+        pm25: null,
+        stationCount: 0,
+        whoMultiple: null,
         drivers: null,
       });
       expect(page.stations.map((s) => [s.id, s.pm25])).toEqual([
@@ -310,33 +329,23 @@ describe('GET /api/v1/cities against a real database', () => {
         ['mid', 20],
         ['edge', 30],
       ]);
-      expect(page.trend.map((day) => [day.date, day.pm25, day.stationCount])).toEqual([
-        ['2026-10-11', null, 0],
-        ['2026-10-12', null, 0],
-        ['2026-10-13', null, 0],
-        ['2026-10-14', null, 0],
-        ['2026-10-15', 50, 1],
-        ['2026-10-16', 16, 2],
-        [DATE, 20, 3],
-      ]);
-      expect(page.summary).toEqual([
-        {
-          key: 'city.summary.level',
-          params: { city: 'Chiang Mai', date: DATE, pm25: 20, count: 3, multiple: 1.3 },
-        },
-      ]);
-      // every city within 250 km, nearest first; a city nobody reported for has no figure
+      // the trend is the hourly blends only, and there are none
+      expect(page.trend.map((day) => [day.date, day.pm25, day.stationCount])).toEqual(
+        [6, 5, 4, 3, 2, 1, 0].map((days) => [dayBefore(days), null, 0]),
+      );
+      expect(page.summary).toEqual([]);
+      // every city within 250 km, nearest first; a city without blends has no figure
       expect(page.nearby).toEqual([
-        { slug: 'lamphun', name: 'Lamphun', pm25: 33 },
-        { slug: 'lampang', name: 'Lampang', pm25: null },
-        { slug: 'chiang-rai', name: 'Chiang Rai', pm25: null },
+        { slug: 'lamphun', name: 'Lamphun', pm25: null, band: null },
+        { slug: 'lampang', name: 'Lampang', pm25: null, band: null },
+        { slug: 'chiang-rai', name: 'Chiang Rai', pm25: null, band: null },
       ]);
     });
 
     it('takes a trend day from the hourly blends once they cover it', async () => {
       await seedChiangMai();
-      // 2026-10-16 00:00 in Bangkok; the hour ending then belongs to the 15th
-      const midnight = Date.parse('2026-10-15T17:00:00Z');
+      // 00:00 in Bangkok on the day before DATE; the hour ending then belongs to the day before that
+      const midnight = bangkokMidnightUtcMs(dayBefore(1));
       await seed(
         'city_pm25_hourly',
         Array.from({ length: 25 }, (_, i) => ({
@@ -353,32 +362,33 @@ describe('GET /api/v1/cities against a real database', () => {
       const page = (await get('/api/v1/cities/chiang-mai')).json<CityPage>();
 
       expect(page.trend.slice(4).map((day) => [day.date, day.pm25, day.stationCount])).toEqual([
-        ['2026-10-15', 50, 1], // one hour is too few: the station median stays
-        ['2026-10-16', 42, 4],
-        [DATE, 20, 3],
+        [dayBefore(2), null, 0], // one hour is too few, and the stations' median never stands in
+        [dayBefore(1), 42, 4],
+        [DATE, null, 0],
       ]);
-      // the page's own day has no hourly blends: its figure stays the stations' median
-      expect(page).toMatchObject({ pm25: 20, pm25Source: 'stations' });
+      // the page's own day has no hourly blends: it has no figure
+      expect(page).toMatchObject({ pm25: null, stationCount: 0 });
+    });
+
+    it('gives the day figure of a newest complete day older than the trend', async () => {
+      // a stalled pipeline: the newest complete day is a week before the trend's first
+      const stalled = dayBefore(7);
+      getLatestCompleteDate.mockResolvedValue(stalled);
+      await seedChiangMai();
+      await seed('city_pm25_hourly', blendDayOn('chiang-mai', stalled, 45));
+
+      const page = (await get('/api/v1/cities/chiang-mai')).json<CityPage>();
+
+      expect(page).toMatchObject({ date: stalled, pm25: 45, stationCount: 4 });
+      expect(page.trend.map((day) => day.date)).not.toContain(stalled);
     });
 
     it('takes the day’s figure from the hourly blends once they cover the day', async () => {
       await seedChiangMai();
-      // 2026-10-17 00:00 in Bangkok
-      const midnight = Date.parse('2026-10-16T17:00:00Z');
-      const dayOfBlends = (citySlug: string, pm25: number) =>
-        Array.from({ length: 24 }, (_, i) => ({
-          city_slug: citySlug,
-          valid_at: new Date(midnight + (i + 1) * HOUR_MS).toISOString(),
-          pm25,
-          station_median: pm25,
-          station_count: 4,
-          station_weight: 2 / 3,
-          cams_pm25: pm25,
-        }));
-      // Lamphun's station reads 33; its own page would show its blend day, 60
+      // Lamphun's station reads 33; its own page shows its blend day, 60
       await seed('city_pm25_hourly', [
-        ...dayOfBlends('chiang-mai', 45),
-        ...dayOfBlends('lamphun', 60),
+        ...blendDayOn('chiang-mai', DATE, 45),
+        ...blendDayOn('lamphun', DATE, 60),
       ]);
 
       const page = (await get('/api/v1/cities/chiang-mai')).json<CityPage>();
@@ -389,9 +399,19 @@ describe('GET /api/v1/cities against a real database', () => {
         stationCount: 4,
         whoMultiple: 3,
       });
-      expect(page.trend.at(-1)).toEqual({ date: DATE, pm25: 45, stationCount: 4 });
-      expect(page.summary[0].key).toBe('city.summary.levelBlend');
-      expect(page.nearby[0]).toEqual({ slug: 'lamphun', name: 'Lamphun', pm25: 60 });
+      expect(page.trend.at(-1)).toEqual({
+        date: DATE,
+        pm25: 45,
+        stationCount: 4,
+        hours: 24,
+        stationWeight: 0.67,
+        band: 3,
+      });
+      // levelNow instead when the test runs in the 2 h after Bangkok midnight, when DATE's last blends
+      // are recent enough to be the hourly value
+      expect(['city.summary.levelBlend', 'city.summary.levelNow']).toContain(page.summary[0].key);
+      // its blend day, or its hourly value in the 2 h after Bangkok midnight: both read 60
+      expect(page.nearby[0]).toEqual({ slug: 'lamphun', name: 'Lamphun', pm25: 60, band: 3 });
     });
 
     it('caches the page for the day and hour under its own key', async () => {
@@ -401,9 +421,9 @@ describe('GET /api/v1/cities against a real database', () => {
 
       expect(redisSet).toHaveBeenCalledWith(
         expect.stringMatching(
-          new RegExp(`^city:v5:chiang-mai:${DATE}:\\d{4}-\\d{2}-\\d{2}T\\d{2}:bnone$`),
+          new RegExp(`^city:v6:chiang-mai:${DATE}:\\d{4}-\\d{2}-\\d{2}T\\d{2}:bnone$`),
         ),
-        expect.objectContaining({ slug: 'chiang-mai', pm25: 20 }),
+        expect.objectContaining({ slug: 'chiang-mai', pm25: null }),
         { ex: 3600 },
       );
     });
@@ -461,6 +481,7 @@ describe('GET /api/v1/cities against a real database', () => {
           stationCount: 2,
           stationWeight: 0.5,
           camsPm25: 18,
+          excludedStationIds: [],
         },
       });
       expect(page.measured).toEqual([
@@ -589,7 +610,7 @@ describe('GET /api/v1/cities against a real database', () => {
         forecast: null,
       };
       redisGet.mockImplementation((key: string) =>
-        Promise.resolve(key.startsWith(`city:v5:chiang-mai:${DATE}:`) ? cached : null),
+        Promise.resolve(key.startsWith(`city:v6:chiang-mai:${DATE}:`) ? cached : null),
       );
 
       const res = await get('/api/v1/cities/chiang-mai');
@@ -610,25 +631,25 @@ describe('GET /api/v1/cities against a real database', () => {
       expect(page.trend.every((day) => day.pm25 === null)).toBe(true);
     });
 
-    it('takes the drivers from the context of the station closest to the city figure', async () => {
+    it('takes the drivers from the context of the station closest to the stations’ median', async () => {
       await seedChiangMai();
+      await seed('city_pm25_hourly', blendDayOn('chiang-mai', DATE, 45));
       await seedCamsNow('chiang-mai', 37.5);
       computeScientificContext.mockResolvedValue(FULL_CONTEXT);
 
       const page = (await get('/api/v1/cities/chiang-mai')).json<CityPage>();
 
-      // the readings are 10, 20 and 30: the city figure is 20, so the station reading 20 stands for it
+      // the readings are 10, 20 and 30: their median is 20, so the station reading 20 stands for it
       expect(computeScientificContext).toHaveBeenCalledWith(
         'mid',
         expect.closeTo(CHIANG_MAI.lat + 10 * KM, 4),
         CHIANG_MAI.lng,
         DATE,
       );
-      expect(page.summary.map((sentence) => sentence.key)).toEqual([
-        'city.summary.level',
+      // after the level sentence (levelBlend, or levelNow just after Bangkok midnight)
+      expect(page.summary.slice(1).map((sentence) => sentence.key)).toEqual([
         'city.summary.fires',
         'city.summary.wind',
-        'city.summary.baseline.above',
       ]);
       expect(page.drivers).toEqual({
         originInDataArea: true,
@@ -660,7 +681,7 @@ describe('GET /api/v1/cities against a real database', () => {
       const res = await get('/api/v1/cities/chiang-mai');
 
       expect(res.statusCode).toBe(200);
-      expect(res.json<CityPage>()).toMatchObject({ pm25: 20, drivers: null });
+      expect(res.json<CityPage>()).toMatchObject({ pm25: null, drivers: null });
     });
 
     // A page that lacks what a blip kept from it must not stay for the hour
@@ -711,7 +732,7 @@ describe('GET /api/v1/cities against a real database', () => {
 
         const page = await buildCityPage('chiang-mai', { driversDeadlineMs: 20 });
 
-        expect(page).toMatchObject({ pm25: 20, drivers: null });
+        expect(page).toMatchObject({ pm25: null, drivers: null });
         expect(cachedFor()).toEqual([{ ex: 60 }]);
       });
 

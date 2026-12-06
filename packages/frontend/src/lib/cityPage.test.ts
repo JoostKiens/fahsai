@@ -8,14 +8,14 @@ import {
   keyTiles,
   timeHtml,
   cityMeta,
-  fetchBaselineDiff,
+  dayLabelHtml,
   fetchCityPage,
   formatDay,
   forecastDayLabel,
   formatHour,
   listedMeasured,
   listedStations,
-  nowSourcesKey,
+  howWeGotIt,
   nowWhoMultiple,
   summaryHtml,
   trendDays,
@@ -128,12 +128,11 @@ describe('cityMeta', () => {
     expect(meta.title).toContain('Chiang Mai');
     expect(meta.title).toContain('11');
     expect(meta.description).toContain('2026-11-03');
-    expect(meta.description).toContain('17 ground stations');
     expect(meta.canonical).toBe('https://fahsai.fyi/city/chiang-mai');
   });
 
-  it('names the hourly estimates, not a station median, on a day the blends cover', () => {
-    const meta = cityMeta({ ...PAGE, pm25Source: 'blend' }, t);
+  it('names the hourly estimates, not a station median', () => {
+    const meta = cityMeta(PAGE, t);
 
     expect(meta.description).toContain(
       'hourly estimates that combine ground stations with the CAMS model',
@@ -230,65 +229,6 @@ describe('listedStations', () => {
   });
 });
 
-describe('fetchBaselineDiff', () => {
-  const withRepresentative = {
-    ...PAGE,
-    date: '2026-11-03',
-    stations: [station('rep', 'Rep', 30)],
-    drivers: {
-      originInDataArea: true,
-      upwindFireCount: 1,
-      windSpeedKmh: 5,
-      windFrom: 'N',
-      camsPm25: 10,
-      baselineCategory: 'above' as const,
-      representativeStationId: 'rep',
-    },
-  };
-  const baseline = (n: number, medianPm25 = 20) => ({
-    data: [{ month: 11, day: 3, medianPm25, p25Pm25: 10, p75Pm25: 25, n }],
-  });
-
-  it('is the representative station’s reading against the median for the same day', async () => {
-    const fetchFn = respond(baseline(40));
-
-    expect(await fetchBaselineDiff(withRepresentative, { fetchFn })).toEqual({
-      station: 'Rep',
-      percent: 50,
-    });
-    expect(urlOf(fetchFn.mock.calls[0][0])).toMatch(/\/stations\/rep\/baseline$/);
-  });
-
-  it('is null when the history is too thin to compare with', async () => {
-    expect(
-      await fetchBaselineDiff(withRepresentative, { fetchFn: respond(baseline(29)) }),
-    ).toBeNull();
-  });
-
-  it('asks for nothing when the reading is normal for the season', async () => {
-    const fetchFn = respond(baseline(40));
-    const normal = {
-      ...withRepresentative,
-      drivers: { ...withRepresentative.drivers, baselineCategory: null },
-    };
-
-    expect(await fetchBaselineDiff(normal, { fetchFn })).toBeNull();
-    expect(fetchFn).not.toHaveBeenCalled();
-  });
-
-  it('is null when the station’s name would read as blank', async () => {
-    const blank = { ...withRepresentative, stations: [station('rep', "' '", 30)] };
-
-    expect(await fetchBaselineDiff(blank, { fetchFn: respond(baseline(40)) })).toBeNull();
-  });
-
-  it('is null, and does not throw, when the API fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    expect(await fetchBaselineDiff(withRepresentative, { fetchFn: respond({}, 500) })).toBeNull();
-  });
-});
-
 describe('summaryHtml', () => {
   const t = ((key: string, params: Record<string, string | number> = {}) =>
     `${key}|${Object.entries(params)
@@ -299,33 +239,39 @@ describe('summaryHtml', () => {
   it('puts the day in a <time> element, and the PCD band next to the figure', () => {
     const page = {
       ...PAGE,
-      summary: [sentence('city.summary.level', { date: '2026-11-03', pm25: 11 })],
+      summary: [sentence('city.summary.levelBlend', { date: '2026-11-03', pm25: 11 })],
     };
 
-    const [html] = summaryHtml(page, t, null);
+    const [html] = summaryHtml(page, t);
 
     expect(html).toContain('date=<time datetime="2026-11-03">3 Nov 2026</time>');
     expect(html).toContain('category=pcd.excellent');
   });
 
-  it('bands the figure of the blend sentence too', () => {
+  it('gives a dated sentence its day as "yesterday" or "on", from the Bangkok date', () => {
+    const page = { ...PAGE, summary: [sentence('city.summary.wind', { date: '2026-11-03' })] };
+    // 4 Nov, 01:00 in Bangkok
+    const [html] = summaryHtml(page, t, new Date('2026-11-03T18:00:00Z'));
+
+    expect(html).toContain('day=city.dayYesterday|date=<time');
+  });
+
+  it('takes the band the API sent, which the safety rule can raise above the figure’s own', () => {
     const page = {
       ...PAGE,
-      summary: [sentence('city.summary.levelBlend', { date: '2026-11-03', pm25: 11 })],
+      summary: [sentence('city.summary.levelNow', { pm25: 20, band: 3 })],
     };
 
-    const [html] = summaryHtml(page, t, null);
-
-    expect(html).toContain('category=pcd.excellent');
+    expect(summaryHtml(page, t)[0]).toContain('category=pcd.unhealthy');
   });
 
   it('shows the figure whole but bands it from the decimal', () => {
     const page = {
       ...PAGE,
-      summary: [sentence('city.summary.level', { date: '2026-11-03', pm25: 25.4 })],
+      summary: [sentence('city.summary.levelBlend', { date: '2026-11-03', pm25: 25.4 })],
     };
 
-    const [html] = summaryHtml(page, t, null);
+    const [html] = summaryHtml(page, t);
 
     expect(html).toContain('pm25=25,'); // shown as 25
     expect(html).toContain('category=pcd.moderate'); // PCD: 25.1 and up is Moderate
@@ -337,47 +283,27 @@ describe('summaryHtml', () => {
       summary: [sentence('city.summary.wind', { from: '<img src=x>', speed: 5 })],
     };
 
-    expect(summaryHtml(page, t, null)[0]).toContain('from=&lt;img src=x&gt;');
-  });
-
-  it('gives the baseline sentence its station and percentage', () => {
-    const page = { ...PAGE, summary: [sentence('city.summary.baseline.above')] };
-
-    expect(summaryHtml(page, t, { station: 'Rep', percent: 50 })[0]).toContain(
-      'station=Rep,percent=50',
-    );
-  });
-
-  it.each([
-    ['above', -3],
-    ['wellAbove', 0],
-    ['below', 3],
-    ['wellBelow', 0],
-  ])('leaves out "%s" when the percentage (%i) does not agree with it', (category, percent) => {
-    const page = { ...PAGE, summary: [sentence(`city.summary.baseline.${category}`)] };
-
-    expect(summaryHtml(page, t, { station: 'Rep', percent })).toEqual([]);
-  });
-
-  it('keeps "below" when the percentage is negative, and says it without the sign', () => {
-    const page = { ...PAGE, summary: [sentence('city.summary.baseline.below')] };
-
-    expect(summaryHtml(page, t, { station: 'Rep', percent: -20 })[0]).toContain('percent=20');
+    expect(summaryHtml(page, t)[0]).toContain('from=&lt;img src=x&gt;');
   });
 
   it('drops a sentence whose key is not plain words, so a key cannot add markup', () => {
     const page = { ...PAGE, summary: [sentence('<b>x</b>')] };
 
-    expect(summaryHtml(page, t, null)).toEqual([]);
+    expect(summaryHtml(page, t)).toEqual([]);
   });
 
-  it('leaves the baseline sentence out when there is no percentage, rather than guess', () => {
-    const page = {
-      ...PAGE,
-      summary: [sentence('city.summary.baseline.above'), sentence('city.summary.noFires')],
-    };
+  it('drops a sentence it has no words for, as from another API version', () => {
+    const page = { ...PAGE, summary: [sentence('city.summary.level', { pm25: 11 })] };
 
-    expect(summaryHtml(page, t, null)).toHaveLength(1);
+    expect(summaryHtml(page, t)).toEqual([]);
+  });
+
+  it('gives a sentence without a date the page’s day, as from an API before JOO-148', () => {
+    const page = { ...PAGE, summary: [sentence('city.summary.fires', { count: 3 })] };
+    // 4 Nov in Bangkok; the page's day is 3 Nov
+    const [html] = summaryHtml(page, t, new Date('2026-11-03T18:00:00Z'));
+
+    expect(html).toContain('day=city.dayYesterday|date=<time');
   });
 });
 
@@ -395,6 +321,12 @@ describe('trendDays', () => {
       { date: '2026-11-02', pm25: 0, readingCount: 0 },
       { date: '2026-11-03', pm25: 11, readingCount: 17 },
     ]);
+  });
+
+  it('carries the band the safety rule raised, so the bar is coloured as the hero', () => {
+    const page = { ...PAGE, trend: [{ date: '2026-11-03', pm25: 30, stationCount: 4, band: 3 }] };
+
+    expect(trendDays(page)).toEqual([{ date: '2026-11-03', pm25: 30, readingCount: 4, band: 3 }]);
   });
 });
 
@@ -414,25 +346,6 @@ describe('timeHtml', () => {
   });
 });
 
-describe('summaryHtml baseline period', () => {
-  const stubT = ((key: string, params: Record<string, string | number> = {}) =>
-    `${key}|${Object.entries(params)
-      .map(([k, v]) => `${k}=${v}`)
-      .join(',')}`) as never;
-
-  it('says which part of the month the comparison is for, from the page’s day', () => {
-    const page = {
-      ...PAGE,
-      date: '2026-11-03',
-      summary: [{ key: 'city.summary.baseline.above', params: {} }],
-    };
-
-    const [html] = summaryHtml(page, stubT, { station: 'Rep', percent: 54 });
-
-    expect(html).toContain('period=infoPanel.baseline.periodEarly|month=November');
-  });
-});
-
 describe('keyTiles', () => {
   const drivers = {
     originInDataArea: true,
@@ -446,32 +359,27 @@ describe('keyTiles', () => {
   const withDrivers = (overrides = {}) => ({ ...PAGE, drivers: { ...drivers, ...overrides } });
 
   it('has a tile for each figure that is known', () => {
-    expect(keyTiles(withDrivers(), { station: 'Rep', percent: 54 })).toEqual([
+    expect(keyTiles(withDrivers())).toEqual([
       { kind: 'fires', count: 83 },
       { kind: 'wind', from: 'SE', speedKmh: 3, deg: 135 },
-      { kind: 'cams', pm25: 18 },
-      { kind: 'vsUsual', percent: 54 },
     ]);
   });
 
   it('leaves out the tile of a figure that is not known, rather than show a blank', () => {
-    const tiles = keyTiles(
-      withDrivers({ upwindFireCount: null, camsPm25: null, windFrom: null }),
-      null,
-    );
+    const tiles = keyTiles(withDrivers({ upwindFireCount: null, windFrom: null }));
 
     expect(tiles).toEqual([]);
   });
 
   it('keeps a fire count of 0: no detections is a figure', () => {
-    expect(keyTiles(withDrivers({ upwindFireCount: 0 }), null)[0]).toEqual({
+    expect(keyTiles(withDrivers({ upwindFireCount: 0 }))[0]).toEqual({
       kind: 'fires',
       count: 0,
     });
   });
 
   it('has no tiles when the page has no drivers', () => {
-    expect(keyTiles(PAGE, null)).toEqual([]);
+    expect(keyTiles(PAGE)).toEqual([]);
   });
 });
 
@@ -550,9 +458,29 @@ describe('the hourly value', () => {
     expect(nowWhoMultiple(NOW)).toBe(3);
   });
 
-  it('says stations only when CAMS has no value', () => {
-    expect(nowSourcesKey({ ...NOW.latest, camsPm25: null })).toBe('city.nowStationsOnly');
-    expect(nowSourcesKey(NOW.latest)).toBe('city.nowSources');
+  it('says how the latest hour was blended, with shares that add up to 100', () => {
+    const latest = { ...NOW.latest, stationCount: 103, stationWeight: 0.981, camsPm25: 18.4 };
+
+    expect(howWeGotIt(latest)[0]).toEqual({
+      key: 'city.how.blend',
+      params: { count: 103, stationShare: 98, camsShare: 2, cams: 18 },
+    });
+  });
+
+  it('says stations only when CAMS has no value, and CAMS only when no station reported', () => {
+    expect(howWeGotIt({ ...NOW.latest, camsPm25: null })[0].key).toBe('city.how.stationsOnly');
+    expect(howWeGotIt({ ...NOW.latest, stationCount: 0, stationWeight: 0 })[0].key).toBe(
+      'city.how.camsOnly',
+    );
+  });
+
+  it('counts the stations left out as faulty, and says nothing of them when there are none', () => {
+    const keys = (excludedStationIds?: string[]) =>
+      howWeGotIt({ ...NOW.latest, excludedStationIds }).map(({ key }) => key);
+
+    expect(keys(['a', 'b', 'c'])).toContain('city.how.excluded');
+    expect(keys([])).not.toContain('city.how.excluded');
+    expect(keys(undefined)).not.toContain('city.how.excluded');
   });
 
   it('lists measured stations highest first, with their distance', () => {
@@ -573,5 +501,22 @@ describe('the hourly value', () => {
       { id: 'b', name: 'Far', pm25: 60, distanceKm: 11.1 },
       { id: 'a', name: 'Near', pm25: 20, distanceKm: 0 },
     ]);
+  });
+});
+
+describe('dayLabelHtml', () => {
+  const { t } = createI18n('en');
+
+  it('says "yesterday" with the date when the day is yesterday in Bangkok', () => {
+    // 4 Nov, 01:00 in Bangkok, still 3 Nov in UTC
+    expect(dayLabelHtml('2026-11-03', t, new Date('2026-11-03T18:00:00Z'))).toBe(
+      'yesterday (<time datetime="2026-11-03">3 Nov 2026</time>)',
+    );
+  });
+
+  it('gives the date alone for an older day', () => {
+    expect(dayLabelHtml('2026-11-02', t, new Date('2026-11-03T18:00:00Z'))).toBe(
+      'on <time datetime="2026-11-02">2 Nov 2026</time>',
+    );
   });
 });

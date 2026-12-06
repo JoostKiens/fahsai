@@ -430,37 +430,42 @@ GET /api/v1/cities
   a cold list build (the key changes every UTC hour) never holds them up.
 
 GET /api/v1/cities/:slug
-  A city's air quality for the newest complete Bangkok day (lib/latestDate.ts, the same as
-  /latest-date): CityPage in packages/types/src/city.ts. A city's stations are those within 20 km of
-  its centre (lib/cityStations.ts). pm25 = the date's entry of the trend (below): the blend day when
-  the hourly blends cover it, otherwise the median of the stations' daily means (a station has one
-  reading per Bangkok day); pm25Source says which ('blend' | 'stations'), and the summary sentence
-  and meta text name it. To one decimal, null when neither has a value; stationCount = as the trend.
-  trend = the 7 days up to date: per Bangkok day the mean of its hourly blends (city_pm25_hourly,
-  cityDaysFromHours in lib/cityBlend.ts; the stations' median mean when the safety rule raises the
-  band), or the station median when fewer than 18 hours are stored; nearby = cities within 250 km,
-  nearest first, with their figure for the same day; whoMultiple = pm25 / 15 (WHO 24 h guideline). drivers comes from the context of
-  the reporting station closest to the stations' median (computeScientificContext, in-process): wind,
-  fires along the path (null when the path left the data area, see transport.trajectory.leftDataArea,
-  or when the fire data could not be read, transport.fire.dataAvailable false),
-  the seasonal baseline category, plus the CAMS value for the current hour over the city footprint (city_cams_hourly, lib/fetchCityCams.ts); it is
-  null when the context cannot be had, and the page does not depend on it. now = the modelled value
-  close to now (lib/fetchCityNow.ts): the mean of the city's hourly blends (city_pm25_hourly) over
-  the last 24 h, its PCD band (never better than the band of the stations' median over the same
-  hours), and the latest hour's blend with its inputs; null with fewer than 18 hours in the window
-  or when the latest hour is more than 2 h old, and the page then shows the daily figure. measured = each
-  footprint station's latest hourly value from the last 2 h (station_readings_hourly), without the
-  sporadic stations and the newest blend's excluded_station_ids. forecast =
-  the newest anchored forecast issued in the last 2 h (city_forecast_daily): per Bangkok day from
-  today on, the mean, its PCD band and the hours in it; null when there is none. summary = dated,
-  neutral sentences as i18n keys with numbers (lib/citySummary.ts): the level with the station count
-  and WHO multiple, the fire count along the path (only when the path stayed inside the data area,
-  else a note that it began outside), the wind, the seasonal baseline. Params are numbers, the city,
-  the date and a compass point; never a place. 404 not_found for an unknown slug, 404 no_data when no day is complete.
-  Redis key city:v4:{slug}:{date}:{UTC hour}:b{newest blend hour}, TTL 1 h (a station that reports late shows up within the hour), or
-  60 s when part of the day could not be read (the context failed or took over 6 s, the CAMS value
-  failed, the fire data was not read, or the hourly value could not be read), so one blip does
-  not stay for the hour. Requests for the
+  A city's air quality now, with the drivers of the newest complete Bangkok day (lib/latestDate.ts,
+  the same as /latest-date, which is `date`): CityPage in packages/types/src/city.ts. A city's
+  stations are those within 20 km of its centre (lib/cityStations.ts). now = the headline: the mean
+  of the city's hourly blends (city_pm25_hourly, lib/fetchCityNow.ts) over the last 24 h, its PCD
+  band (never better than the band of the stations' median over the same hours), and the latest
+  hour's blend with its inputs (station count and share, CAMS value, the stations left out as
+  faulty); null with fewer than 18 hours in the window or when the latest hour is more than 2 h old,
+  and the page then shows the day figure, named as that day. pm25 = the day figure for `date`: the
+  mean of its hourly blends, never the stations' median; null when the blends do not cover the day
+  (pm25Source is always 'blend'). trend = the 7 calendar days before today (Bangkok), from the
+  blends only: per day the mean of its hourly blends (cityDaysFromHours in lib/cityBlend.ts), with
+  its band (the safety rule can raise it, as on now; the number stays the blend), the hours and the
+  stations' mean share; null when fewer than 18 hours are stored. pm25 and the day figures of
+  nearby cities carry the same band. nearby = cities within 250 km, nearest
+  first, with the figure and band their own page headlines (cityHeadlineFigures, shared with
+  /cities); whoMultiple = pm25 / 15 (WHO 24 h guideline). drivers comes from the context of the
+  reporting station closest to the stations' median on `date` (computeScientificContext,
+  in-process): wind (the 14:00 ICT value), fires along the path (null when the path left the data
+  area, see transport.trajectory.leftDataArea, or when the fire data could not be read,
+  transport.fire.dataAvailable false), plus the CAMS value for the current hour over the city
+  footprint (city_cams_hourly, lib/fetchCityCams.ts); it is null when the context cannot be had,
+  and the page does not depend on it. The drivers stay on `date` because weather_readings has no
+  row for today. measured = each footprint station's latest hourly value from the last 2 h
+  (station_readings_hourly), without the sporadic stations and the newest blend's
+  excluded_station_ids. forecast = the newest anchored forecast issued in the last 2 h
+  (city_forecast_daily): per Bangkok day from today on, the mean, its PCD band and the hours in it;
+  null when there is none. summary = neutral sentences as i18n keys with numbers
+  (lib/citySummary.ts): the level now (levelNow, with the hero's band), or the day figure dated
+  (levelBlend) without it; then, dated with `date`, the fire count along the path (only when the
+  path stayed inside the data area, else a note that it began outside) and the wind. Params are
+  numbers, the city, the date and a compass point; never a place. 404 not_found for an unknown
+  slug, 404 no_data when no day is complete.
+  Redis key city:v6:{slug}:{date}:{UTC hour}:b{newest blend hour}, TTL 1 h (a station that reports late shows up within the hour), or
+  60 s when part of the page could not be read (the context failed or took over 6 s, the CAMS value
+  failed, the fire data was not read, the hourly value could not be read, or a nearby city's figure
+  could not be read), so one blip does not stay for the hour. Requests for the
   same page that arrive together share one build (per process). Cache-Control: public, max-age=300. Aggregation is in lib/cityAggregate.ts, I/O in
   lib/buildCityPage.ts.
 

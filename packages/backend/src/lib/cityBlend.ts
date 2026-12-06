@@ -173,18 +173,29 @@ export type CityHourOfDay = CityHour & {
   /** the end of the hour the blend is for, ISO */
   validAt: string;
   stationCount: number;
+  /** the stations' share of the blend, 0 to 1 */
+  stationWeight: number;
+};
+
+export type CityBlendDay = {
+  pm25: number;
+  stationCount: number;
+  /** hourly blends in the day's mean */
+  hours: number;
+  /** the stations' mean share of the day's blends, 0 to 1, to two decimals */
+  stationWeight: number;
+  /** PCD band index, after the safety rule: it can be worse than the band of pm25 */
+  band: number;
 };
 
 /**
  * The 7-day history from the hourly blends: per Bangkok day, the mean of its hourly blends, read as
- * cityRollingValue reads the last 24 h. On a day the safety rule raises, the day shows the mean of
- * the stations' medians, so the bar's number and colour agree. A day with fewer than
+ * cityRollingValue reads the last 24 h, so the number is always the blend. On a day the safety rule
+ * raises, only the band is raised, as on the headline value. A day with fewer than
  * MIN_ROLLING_HOURS hours, or with no station in any hour (CAMS alone, a model figure that would pass
  * for a measured one), is left out, for the caller to fill from the station days.
  */
-export function cityDaysFromHours(
-  hours: readonly CityHourOfDay[],
-): Map<string, { pm25: number; stationCount: number }> {
+export function cityDaysFromHours(hours: readonly CityHourOfDay[]): Map<string, CityBlendDay> {
   const byDate = new Map<string, CityHourOfDay[]>();
   for (const hour of hours) {
     // the hour ending at 00:00 belongs to the day before
@@ -192,14 +203,18 @@ export function cityDaysFromHours(
     byDate.set(date, [...(byDate.get(date) ?? []), hour]);
   }
 
-  const days = new Map<string, { pm25: number; stationCount: number }>();
+  const days = new Map<string, CityBlendDay>();
   for (const [date, dayHours] of byDate) {
     const rolling = cityRollingValue(dayHours);
     const stationCount = Math.max(...dayHours.map((h) => h.stationCount));
     if (rolling === null || stationCount === 0) continue;
-    const medians = dayHours.flatMap((h) => (h.stationMedian === null ? [] : [h.stationMedian]));
-    const pm25 = rolling.isBandRaised ? mean(medians) : rolling.pm25;
-    days.set(date, { pm25: Math.round(pm25 * 10) / 10, stationCount });
+    days.set(date, {
+      pm25: Math.round(rolling.pm25 * 10) / 10,
+      stationCount,
+      hours: rolling.hours,
+      stationWeight: Math.round(mean(dayHours.map((h) => h.stationWeight)) * 100) / 100,
+      band: rolling.band,
+    });
   }
   return days;
 }

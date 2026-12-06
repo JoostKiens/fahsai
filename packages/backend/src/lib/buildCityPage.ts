@@ -20,15 +20,14 @@ import { fetchCityCamsAt } from './fetchCityCams.js';
 import { computeScientificContext } from './computeScientificContext.js';
 import { driversFromContext, pickRepresentativeStation } from './cityDrivers.js';
 import {
+  blendTrend,
   cityDay,
-  cityTrend,
   lastDays,
   stationDayMeans,
   whoMultiple,
-  withHourlyDays,
   type Reading,
 } from './cityAggregate.js';
-import { cityDaysFromHours } from './cityBlend.js';
+import { cityDaysFromHours, type CityBlendDay } from './cityBlend.js';
 import { cityPageCacheKey } from './cityPageCacheKey.js';
 import { citySummary } from './citySummary.js';
 import type { StationNearCity } from './cityStations.js';
@@ -101,34 +100,87 @@ function nearbyCandidates(city: CityDef): CityDef[] {
     .map(({ other }) => other);
 }
 
+export type CityHeadlineFigure = {
+  pm25: number | null;
+  /** PCD band index of pm25, after the safety rule; null with pm25 */
+  band: number | null;
+};
+
 /**
- * The cities' figures for one day, as each city's own page gives it: the blend day when the hourly
- * blends cover it, otherwise the stations' median from one readings query. `complete` is false
- * when a city's blend day could not be read: its figure may then be the median, not the blend.
+ * Each city's headline figure, as its page gives it: the hourly value (`now`) when there is one,
+ * otherwise the newest complete day's blend figure. A city whose figure fails to read has none, and
+ * `complete` is false.
  */
-export async function cityDayFigures(
-  candidates: CityDef[],
+export async function cityHeadlineFigures(
+  cities: readonly CityDef[],
+  now: Date,
   date: string,
-): Promise<{ figures: CityNearby[]; complete: boolean }> {
-  if (candidates.length === 0) return { figures: [], complete: true };
-  const stationsByCity = await Promise.all(
-    candidates.map(async (candidate) => {
-      const [hourly, near] = await Promise.all([
-        buildHourlyTrendDays(candidate.slug, [date]),
-        fetchCityStations(candidate),
-      ]);
-      return { candidate, near, blendDays: hourly.days, isBlendRead: hourly.complete };
+): Promise<{ figures: Map<string, CityHeadlineFigure>; complete: boolean }> {
+  // shortcut: a page whose measured stations or forecast fail to read drops its hourly value and
+  // shows the day figure for a minute; this keeps the hourly value
+  const results = await Promise.allSettled(cities.map((city) => fetchCityNow(city.slug, now)));
+  results.forEach((result, i) => {
+    if (result.status === 'rejected') {
+      logger.warn({ err: result.reason, slug: cities[i].slug }, 'city figures: no hourly value');
+    }
+  });
+  // as the page: no hourly value, or one that failed to read, falls back to the day figure
+  const withoutNow = cities.filter((_, i) => {
+    const result = results[i];
+    return result.status === 'rejected' || result.value === null;
+  });
+  const dayFigures = await readDayFigures(withoutNow, date);
+
+  const figures = new Map(
+    cities.map((city, i): [string, CityHeadlineFigure] => {
+      const result = results[i];
+      if (result.status === 'fulfilled' && result.value !== null) {
+        return [city.slug, { pm25: result.value.pm25, band: result.value.band }];
+      }
+      return [city.slug, dayFigures.figures.get(city.slug) ?? { pm25: null, band: null }];
     }),
   );
-  const ids = [...new Set(stationsByCity.flatMap(({ near }) => near.map((station) => station.id)))];
-  const means = stationDayMeans(await fetchReadings(ids, date, date));
+  const isEveryNowRead = results.every((result) => result.status === 'fulfilled');
+  return { figures, complete: isEveryNowRead && dayFigures.complete };
+}
+
+// The day figure, as the page falls back to it, for the cities with no hourly value.
+async function readDayFigures(
+  cities: readonly CityDef[],
+  date: string,
+): Promise<{ figures: Map<string, CityHeadlineFigure>; complete: boolean }> {
+  if (cities.length === 0) return { figures: new Map(), complete: true };
+  try {
+    const { figures, complete } = await cityDayFigures(cities, date);
+    return {
+      figures: new Map(figures.map(({ slug, pm25, band }) => [slug, { pm25, band: band ?? null }])),
+      complete,
+    };
+  } catch (err) {
+    logger.warn({ err }, 'city figures: no day figures');
+    return { figures: new Map(), complete: false };
+  }
+}
+
+/**
+ * The cities' figures for one day, as each city's own page gives it: the blend day, or null when
+ * the hourly blends do not cover it. `complete` is false when a city's blend day could not be read.
+ */
+async function cityDayFigures(
+  candidates: readonly CityDef[],
+  date: string,
+): Promise<{ figures: CityNearby[]; complete: boolean }> {
+  const hourlyByCity = await Promise.all(
+    candidates.map((candidate) => buildHourlyTrendDays(candidate.slug, [date])),
+  );
   return {
-    figures: stationsByCity.map(({ candidate, near, blendDays }) => ({
+    figures: candidates.map((candidate, i) => ({
       slug: candidate.slug,
       name: candidate.name,
-      pm25: blendDays.get(date)?.pm25 ?? cityDay(near, means, date).pm25,
+      pm25: hourlyByCity[i].days.get(date)?.pm25 ?? null,
+      band: hourlyByCity[i].days.get(date)?.band ?? null,
     })),
-    complete: stationsByCity.every(({ isBlendRead }) => isBlendRead),
+    complete: hourlyByCity.every((hourly) => hourly.complete),
   };
 }
 
@@ -220,7 +272,7 @@ async function buildNow(
 async function buildHourlyTrendDays(
   slug: string,
   dates: string[],
-): Promise<{ days: Map<string, { pm25: number; stationCount: number }>; complete: boolean }> {
+): Promise<{ days: Map<string, CityBlendDay>; complete: boolean }> {
   const since = bangkokMidnightIso(dates[0]);
   const until = bangkokMidnightIso(offsetDate(dates[dates.length - 1], 1));
   try {
@@ -265,33 +317,41 @@ export async function buildCityPage(
     if (cached) return cached;
 
     const near = await fetchCityStations(city);
-    const dates = lastDays(date, TREND_DAYS);
+    // the calendar days before today, whatever the newest complete day: the blends cover each day
+    // within the hour after it ends
+    const dates = lastDays(offsetDate(bangkokDateString(now), -1), TREND_DAYS);
     const means = stationDayMeans(
       await fetchReadings(
         near.map((station) => station.id),
-        dates[0],
+        date,
         date,
       ),
     );
     const day = cityDay(near, means, date);
     // neither needs the other
-    const [{ drivers, complete }, nearby, hourly, hourlyTrend] = await Promise.all([
+    const [{ drivers, complete }, nearby, hourly, hourlyTrend, ownDay] = await Promise.all([
       buildDrivers(city, day, date, now, driversDeadlineMs),
-      cityDayFigures(nearbyCandidates(city), date),
+      cityHeadlineFigures(nearbyCandidates(city), now, date),
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
       buildHourlyTrendDays(city.slug, dates),
+      // a stalled pipeline, or a date cached across Bangkok midnight, puts the day before the window
+      dates.includes(date) ? null : buildHourlyTrendDays(city.slug, [date]),
     ]);
-    // the day's figure from the same series as its bar in the trend
-    const blendDay = hourlyTrend.days.get(date);
-    const dayFigure = blendDay ?? { pm25: day.pm25, stationCount: day.stationCount };
+    // the day's figure from the same series as its bar in the trend; never the stations' median
+    const blendDay = (ownDay ?? hourlyTrend).days.get(date);
+    const pm25 = blendDay?.pm25 ?? null;
     const headline = {
       name: city.name,
       date,
-      pm25: dayFigure.pm25,
-      pm25Source: blendDay === undefined ? ('stations' as const) : ('blend' as const),
-      stationCount: dayFigure.stationCount,
-      whoMultiple: whoMultiple(dayFigure.pm25),
+      pm25,
+      band: blendDay?.band ?? null,
+      // shortcut: always 'blend', so a frontend from before JOO-148 keeps the blend copy; drop it
+      // once that frontend is gone
+      pm25Source: 'blend' as const,
+      stationCount: blendDay?.stationCount ?? 0,
+      whoMultiple: whoMultiple(pm25),
       drivers,
+      now: hourly.now,
     };
 
     const page: CityPage = {
@@ -304,20 +364,18 @@ export async function buildCityPage(
       radiusKm: city.radiusKm,
       date,
       pm25: headline.pm25,
+      band: headline.band,
       pm25Source: headline.pm25Source,
       stationCount: headline.stationCount,
       stations: day.stations,
-      trend: withHourlyDays(
-        cityTrend(
-          near.map((station) => station.id),
-          means,
-          dates,
-        ),
-        hourlyTrend.days,
-      ),
+      trend: blendTrend(dates, hourlyTrend.days),
       drivers,
       summary: citySummary(headline),
-      nearby: nearby.figures,
+      nearby: nearbyCandidates(city).map(({ slug, name }) => ({
+        slug,
+        name,
+        ...(nearby.figures.get(slug) ?? { pm25: null, band: null }),
+      })),
       whoMultiple: headline.whoMultiple,
       now: hourly.now,
       measured: hourly.measured,
@@ -327,7 +385,11 @@ export async function buildCityPage(
     // this answers; cacheSet never throws
     await cacheSet(cacheKey, page, {
       ex:
-        complete && hourly.complete && hourlyTrend.complete && nearby.complete
+        complete &&
+        hourly.complete &&
+        hourlyTrend.complete &&
+        (ownDay?.complete ?? true) &&
+        nearby.complete
           ? CITY_CACHE_TTL_SECONDS
           : DEGRADED_CACHE_TTL_SECONDS,
     });

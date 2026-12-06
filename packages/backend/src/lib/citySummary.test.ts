@@ -1,11 +1,25 @@
 import { describe, it, expect } from 'vitest';
-import type { CityDrivers, CityPage } from '@thailand-aq/types';
+import type { CityDrivers, CityNow, CityPage } from '@thailand-aq/types';
 import { citySummary } from './citySummary.js';
 
 type Input = Pick<
   CityPage,
-  'name' | 'date' | 'pm25' | 'pm25Source' | 'stationCount' | 'whoMultiple' | 'drivers'
+  'name' | 'date' | 'pm25' | 'band' | 'stationCount' | 'whoMultiple' | 'drivers' | 'now'
 >;
+
+const NOW: CityNow = {
+  pm25: 30.04,
+  band: 3,
+  isBandRaised: true,
+  hours: 24,
+  latest: {
+    validAt: '2026-11-04T08:00:00.000Z',
+    pm25: 31,
+    stationCount: 3,
+    stationWeight: 0.6,
+    camsPm25: 20,
+  },
+};
 
 const DRIVERS: CityDrivers = {
   originInDataArea: true,
@@ -24,6 +38,7 @@ const page = (overrides: Partial<Input> = {}): Input => ({
   stationCount: 3,
   whoMultiple: 1.8,
   drivers: DRIVERS,
+  now: null,
   ...overrides,
 });
 
@@ -36,25 +51,43 @@ describe('citySummary', () => {
     expect(citySummary(page({ pm25: null, whoMultiple: null, stationCount: 0 }))).toEqual([]);
   });
 
-  it('opens with the dated level, how many stations it rests on, and the WHO multiple', () => {
+  it('opens with the dated level of the blend, how many stations it rests on, and the WHO multiple', () => {
     expect(citySummary(page())[0]).toEqual({
-      key: 'city.summary.level',
+      key: 'city.summary.levelBlend',
       params: { city: 'Chiang Mai', date: '2026-11-03', pm25: 27, count: 3, multiple: 1.8 },
     });
   });
 
-  it('names the blend as the source on a day the hourly blends cover', () => {
-    expect(citySummary(page({ pm25Source: 'blend' }))[0].key).toBe('city.summary.levelBlend');
+  it('gives the level now, with the band the hero shows, when there is an hourly value', () => {
+    expect(citySummary(page({ now: NOW }))[0]).toEqual({
+      key: 'city.summary.levelNow',
+      params: { city: 'Chiang Mai', pm25: 30, band: 3, multiple: 2 },
+    });
+  });
+
+  it('gives the level now even when the newest complete day has no figure', () => {
+    expect(keys(page({ now: NOW, pm25: null, whoMultiple: null }))[0]).toBe(
+      'city.summary.levelNow',
+    );
+  });
+
+  it('dates the drivers with the newest complete day, which they are for', () => {
+    const sentences = citySummary(page({ now: NOW })).slice(1);
+    expect(sentences.map((s) => s.params.date)).toEqual(['2026-11-03', '2026-11-03']);
+  });
+
+  it('gives the day level the band the safety rule set, so it matches the hero', () => {
+    expect(citySummary(page({ band: 3 }))[0].params.band).toBe(3);
   });
 
   it('says only the level when there are no drivers', () => {
-    expect(keys(page({ drivers: null }))).toEqual(['city.summary.level']);
+    expect(keys(page({ drivers: null }))).toEqual(['city.summary.levelBlend']);
   });
 
   it('reports the fires detected along the air’s path, as a count', () => {
     expect(citySummary(page())).toContainEqual({
       key: 'city.summary.fires',
-      params: { count: 34 },
+      params: { date: '2026-11-03', count: 34 },
     });
   });
 
@@ -81,7 +114,7 @@ describe('citySummary', () => {
   it('reports the wind with the compass point and the speed in whole km/h', () => {
     expect(citySummary(page())).toContainEqual({
       key: 'city.summary.wind',
-      params: { from: 'NNE', speed: 12 },
+      params: { date: '2026-11-03', from: 'NNE', speed: 12 },
     });
   });
 
@@ -91,31 +124,31 @@ describe('citySummary', () => {
     );
   });
 
-  it.each(['wellAbove', 'above', 'below', 'wellBelow'] as const)(
-    'compares with the season when the baseline is %s',
-    (baselineCategory) => {
-      expect(keys(withDrivers({ baselineCategory }))).toContain(
-        `city.summary.baseline.${baselineCategory}`,
-      );
-    },
-  );
-
-  it('says nothing about the season when the baseline is normal or unknown', () => {
-    expect(keys(withDrivers({ baselineCategory: null })).join()).not.toContain('baseline');
+  it('says nothing about the season: the page has one figure for the city', () => {
+    expect(keys(withDrivers({ baselineCategory: 'wellAbove' })).join()).not.toContain('baseline');
   });
 });
 
 describe('citySummary stays neutral', () => {
-  const ALLOWED_PARAMS = new Set(['city', 'date', 'pm25', 'count', 'multiple', 'from', 'speed']);
+  const ALLOWED_PARAMS = new Set([
+    'city',
+    'date',
+    'pm25',
+    'band',
+    'count',
+    'multiple',
+    'from',
+    'speed',
+  ]);
 
   const cases: Input[] = [
     page(),
     page({ drivers: null }),
+    page({ now: NOW }),
     withDrivers({ originInDataArea: false, upwindFireCount: null }),
     withDrivers({ originInDataArea: false, upwindFireCount: 12 }),
     withDrivers({ originInDataArea: null, upwindFireCount: 12 }),
     withDrivers({ upwindFireCount: 0 }),
-    withDrivers({ baselineCategory: 'wellAbove' }),
   ];
 
   it.each(cases.map((c, i) => [i, c] as const))(

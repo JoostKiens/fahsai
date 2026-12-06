@@ -15,12 +15,20 @@ const row = (hoursAgo: number, pm25: number) => ({
   station_count: 3,
   station_weight: 0.6,
   cams_pm25: 20,
+  excluded_station_ids: null as string[] | null,
 });
 // hours 23 to 0 ago, oldest first, as the query orders them
 const day = (pm25: (hoursAgo: number) => number, newestHoursAgo = 0) =>
   Array.from({ length: 24 }, (_, i) => row(23 - i + newestHoursAgo, pm25(23 - i)));
 
 describe('cityNowFromRows', () => {
+  it('gives the stations the newest hour left out as faulty', () => {
+    const rows = day(() => 20);
+    rows[rows.length - 1] = { ...rows[rows.length - 1], excluded_station_ids: ['a', 'b'] };
+
+    expect(cityNowFromRows(rows, NOW)?.latest.excludedStationIds).toEqual(['a', 'b']);
+  });
+
   it('ends with the newest hour and means all of them', () => {
     const now = cityNowFromRows(
       day((hoursAgo) => (hoursAgo < 12 ? 40 : 20)),
@@ -38,6 +46,7 @@ describe('cityNowFromRows', () => {
         stationCount: 3,
         stationWeight: 0.6,
         camsPm25: 20,
+        excludedStationIds: [],
       },
     });
   });

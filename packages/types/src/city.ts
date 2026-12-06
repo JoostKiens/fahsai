@@ -31,16 +31,22 @@ export interface CityStationDay {
 
 export interface CityTrendDay {
   date: string;
-  /**
-   * The mean of the day's hourly blends when at least 18 hours are stored; otherwise the median of
-   * the stations' daily means. Null when neither has a value that day
-   */
+  /** The mean of the day's hourly blends when at least 18 hours are stored; otherwise null */
   pm25: number | null;
   /**
-   * Station days: the stations that reported. Hourly days: the most stations any hour's blend used,
-   * after co-located stations are merged and outliers dropped (always at least 1)
+   * The most stations any hour's blend used, after co-located stations are merged and outliers
+   * dropped; 0 on a day without a figure
    */
   stationCount: number;
+  /** Hourly blends in the day's mean; absent on a day without a figure */
+  hours?: number;
+  /** The stations' mean share of the day's blends, 0 to 1; absent on a day without a figure */
+  stationWeight?: number;
+  /**
+   * PCD band index, after the safety rule (it can be worse than the band of pm25); absent on a day
+   * without a figure
+   */
+  band?: number;
 }
 
 import type { BaselineCategory } from './baseline';
@@ -60,10 +66,13 @@ export interface CityDrivers {
   representativeStationId: string;
 }
 
+/** A nearby city with the figure its own page headlines */
 export interface CityNearby {
   slug: string;
   name: string;
   pm25: number | null;
+  /** PCD band index of pm25, after the safety rule; null with pm25; absent before JOO-148 */
+  band?: number | null;
 }
 
 /** One sentence of a city page's summary: an i18n key and the values to put in it */
@@ -82,6 +91,8 @@ export interface CityNowLatest {
   /** The stations' share of the blend, 0 to 1; the rest is CAMS */
   stationWeight: number;
   camsPm25: number | null;
+  /** The stations left out as faulty; absent before JOO-148 */
+  excludedStationIds?: string[];
 }
 
 /** The modelled value close to now: stations and CAMS, blended every hour */
@@ -128,6 +139,7 @@ export interface CityStationHour {
   measuredAt: string;
 }
 
+/** Always 'blend' since JOO-148; 'stations' (the stations' median) is no longer sent */
 export type CityPm25Source = 'blend' | 'stations';
 
 export interface CityPage extends CityListItem {
@@ -141,15 +153,17 @@ export interface CityPage extends CityListItem {
   date: string;
   /**
    * The day's figure, as in the trend: the mean of the day's hourly blends when at least 18 hours are
-   * stored, otherwise the median of the stations' daily means; null when neither has a value
+   * stored; otherwise null
    */
   pm25: number | null;
+  /** PCD band index of pm25, after the safety rule; null with pm25; absent before JOO-148 */
+  band?: number | null;
   /** Where pm25 comes from; absent on pages built before it existed, which were all 'stations' */
   pm25Source?: CityPm25Source;
   /** As CityTrendDay.stationCount for the same day */
   stationCount: number;
   stations: CityStationDay[];
-  /** The seven days up to and including `date`, oldest first */
+  /** The seven calendar days before today (Bangkok), oldest first */
   trend: CityTrendDay[];
   drivers: CityDrivers | null;
   /** Dated, neutral sentences about the day; empty when no station reported */

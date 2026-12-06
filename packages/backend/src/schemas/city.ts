@@ -42,12 +42,26 @@ const CityTrendDaySchema = Type.Object({
   date: DateString,
   pm25: Type.Union([Type.Number(), Type.Null()], {
     description:
-      'The mean of the day’s hourly blends when at least 18 hours are stored, otherwise the median of the stations’ daily means; null when neither has a value.',
+      'The mean of the day’s hourly blends when at least 18 hours are stored; otherwise null.',
   }),
   stationCount: Type.Number({
-    description:
-      'Station days: the stations that reported. Hourly days: the most stations any hour’s blend used.',
+    description: 'The most stations any hour’s blend used; 0 on a day without a figure.',
   }),
+  hours: Type.Optional(
+    Type.Integer({ description: 'Hourly blends in the day’s mean; absent without a figure.' }),
+  ),
+  stationWeight: Type.Optional(
+    Type.Number({
+      description:
+        'The stations’ mean share of the day’s blends, 0 to 1 (the rest is CAMS); absent without a figure.',
+    }),
+  ),
+  band: Type.Optional(
+    Type.Integer({
+      description:
+        'PCD band index after the safety rule (never better than the stations’ median); absent without a figure.',
+    }),
+  ),
 });
 
 const CityDriversSchema = Type.Object({
@@ -83,11 +97,18 @@ const CityDriversSchema = Type.Object({
 const CityNearbySchema = Type.Object({
   slug: Type.String(),
   name: Type.String(),
-  pm25: NullableNumber,
+  pm25: Type.Union([Type.Number(), Type.Null()], {
+    description: 'The figure the city’s own page headlines: the hourly value, else the day figure.',
+  }),
+  band: Type.Optional(
+    Type.Union([Type.Integer(), Type.Null()], {
+      description: 'PCD band index of pm25, after the safety rule; null with pm25.',
+    }),
+  ),
 });
 
 const CitySentenceSchema = Type.Object({
-  key: Type.String({ description: 'An i18n key, for example city.summary.level.' }),
+  key: Type.String({ description: 'An i18n key, for example city.summary.levelBlend.' }),
   params: Type.Record(Type.String(), Type.Union([Type.String(), Type.Number()]), {
     description: 'The values to put in the sentence.',
   }),
@@ -111,6 +132,9 @@ const CityNowSchema = Type.Object({
       description: 'The stations’ share of the blend; the rest is CAMS.',
     }),
     camsPm25: NullableNumber,
+    excludedStationIds: Type.Optional(
+      Type.Array(Type.String(), { description: 'The stations left out as faulty.' }),
+    ),
   }),
 });
 
@@ -149,11 +173,16 @@ export const CityPageSchema = Type.Object({
   date: DateString,
   pm25: Type.Union([Type.Number(), Type.Null()], {
     description:
-      'The day’s figure, as in the trend: the mean of the hourly blends, or the median of the stations’ daily means (pm25Source), to one decimal (µg/m³); null when neither has a value.',
+      'The day’s figure, as in the trend: the mean of the hourly blends, to one decimal (µg/m³); null when they do not cover the day.',
   }),
+  band: Type.Optional(
+    Type.Union([Type.Integer(), Type.Null()], {
+      description: 'PCD band index of pm25, after the safety rule; null with pm25.',
+    }),
+  ),
   pm25Source: Type.Optional(
     Type.Union([Type.Literal('blend'), Type.Literal('stations')], {
-      description: 'Where pm25 comes from: the hourly blends, or the stations’ daily means.',
+      description: 'Where pm25 comes from: always the hourly blends (blend).',
     }),
   ),
   stationCount: Type.Number({ description: 'As the trend’s stationCount for the same day.' }),
@@ -161,7 +190,7 @@ export const CityPageSchema = Type.Object({
     description: 'Every station of the city, nearest first.',
   }),
   trend: Type.Array(CityTrendDaySchema, {
-    description: 'The seven days up to and including date, oldest first.',
+    description: 'The seven calendar days before today (Bangkok), oldest first.',
   }),
   drivers: Type.Union([CityDriversSchema, Type.Null()], {
     description: 'What the day’s trajectory and fires say; null when it could not be computed.',

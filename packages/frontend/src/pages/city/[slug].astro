@@ -14,19 +14,17 @@ import ForecastDays from '@/components/City/ForecastDays.astro';
 import { createI18n } from '@/i18n-instance';
 import { cityCopyGroup } from '@/lib/cityCopy';
 import {
-  baselinePeriod,
   cityBreadcrumbs,
   cityJsonLd,
   cityMapLink,
   cityMeta,
-  fetchBaselineDiff,
+  dayLabelHtml,
   fetchCityPage,
   formatHour,
   keyTiles,
   listedMeasured,
   listedStations,
   summaryHtml,
-  timeHtml,
   trendDays,
 } from '@/lib/cityPage';
 import { fetchCityList } from '@/lib/sitemap';
@@ -47,10 +45,8 @@ if (result.status !== 'ok') {
 const page = result.status === 'ok' ? result.page : null;
 // the rows the measured table shows; empty falls back to the daily station list
 const measuredStations = page ? listedMeasured(page) : [];
-// both are optional extras (the baseline sentence, search finding a city page), fetched together
-const [baselineDiff, cityList] = page
-  ? await Promise.all([fetchBaselineDiff(page), fetchCityList({ timeoutMs: 1500 })])
-  : [null, null];
+// optional: search finding a city page
+const cityList = page ? await fetchCityList({ timeoutMs: 1500 }) : null;
 // A page without the list would keep search from finding the city pages for as long as ISR holds
 // it, so it is not held.
 if (page && !cityList) Astro.response.headers.set('Cache-Control', 'no-store');
@@ -64,7 +60,8 @@ const meta = page
       canonical: Astro.url.href,
       noindex: true,
     };
-const hasReading = page !== null && page.pm25 !== null;
+// the hourly value alone is enough: the newest complete day can lack a blend figure
+const hasReading = page !== null && (page.now !== null || page.pm25 !== null);
 const copyGroup = page ? cityCopyGroup(page.slug) : null;
 const cardClass = 'min-w-0 rounded-lg border border-zinc-700/60 bg-zinc-900 p-4';
 const headingClass = 'text-sm font-semibold text-zinc-100';
@@ -86,12 +83,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
             set:html={
               page.now
                 ? t('city.metaLineNow', { time: formatHour(page.now.latest.validAt, lang) })
-                : page.pm25Source === 'blend'
-                  ? t('city.metaLineBlend', { date: timeHtml(page.date) })
-                  : t('city.metaLine' as never, {
-                      date: timeHtml(page.date),
-                      count: page.stationCount,
-                    })
+                : t('city.metaLineBlend', { day: dayLabelHtml(page.date, t) })
             }
           />
         )
@@ -102,15 +94,18 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
     {page && !hasReading && <p>{t('city.noData', { name: page.name, date: page.date })}</p>}
 
     {
-      page && page.pm25 !== null && (
+      page && hasReading && (
         <>
           <section class="flex flex-wrap gap-4">
             <div class={`${cardClass} flex flex-[1_1_280px] flex-col gap-3`}>
               {page.now ? (
                 <NowValue now={page.now} lang={lang} t={t} />
-              ) : (
+              ) : page.pm25 !== null && (
                 <>
-                  <p class="text-xs text-zinc-300">{t('city.valueLabel')}</p>
+                  <p
+                    class="text-xs text-zinc-300"
+                    set:html={t('city.valueLabel', { day: dayLabelHtml(page.date, t) })}
+                  />
                   <p class="flex items-baseline gap-2">
                     <span class="font-mono text-[56px] font-medium leading-none text-zinc-100">
                       {Math.round(page.pm25)}
@@ -118,7 +113,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
                     <span class="font-mono text-sm text-zinc-400">µg/m³</span>
                   </p>
                   <div class="flex flex-wrap items-center gap-2">
-                    <PcdBadge value={page.pm25} t={t} />
+                    <PcdBadge value={page.pm25} bandIndex={page.band ?? undefined} t={t} />
                     {page.whoMultiple !== null && (
                       <span class="text-xs text-zinc-400">
                         {t('city.whoMultiple', { multiple: page.whoMultiple })}
@@ -134,7 +129,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
               <h2 class={headingClass}>{t('city.driving')}</h2>
               <p
                 class="text-[15px] leading-relaxed text-zinc-300"
-                set:html={summaryHtml(page, t, baselineDiff).join(' ')}
+                set:html={summaryHtml(page, t).join(' ')}
               />
               <div class="mt-auto flex flex-wrap gap-2">
                 <a
@@ -154,7 +149,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
             </section>
           )}
 
-          <KeyTiles tiles={keyTiles(page, baselineDiff)} period={baselinePeriod(page.date, t)} t={t} />
+          <KeyTiles tiles={keyTiles(page)} day={dayLabelHtml(page.date, t)} t={t} />
 
           <section class="flex flex-wrap items-start gap-4">
             <div class={`${cardClass} flex flex-[1_1_420px] flex-col gap-3`}>
@@ -173,6 +168,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
                 <>
                   <h2 class={headingClass}>{t('city.measuredWithin', { km: page.radiusKm })}</h2>
                   <StationsTable stations={measuredStations} t={t} />
+                  <p class="text-xs text-zinc-400">{t('city.measuredNote')}</p>
                 </>
               ) : (
                 <>
@@ -210,7 +206,16 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
             <p>{t('city.dataStations', { km: page.radiusKm })}</p>
             <p>{t('city.dataFires')}</p>
             <p>{t('city.dataModel')}</p>
-            <p set:html={t('city.dataDate', { date: timeHtml(page.date) })} />
+            <p
+              set:html={
+                page.now
+                  ? t('city.dataDateNow', {
+                      time: formatHour(page.now.latest.validAt, lang),
+                      day: dayLabelHtml(page.date, t),
+                    })
+                  : t('city.dataDate', { day: dayLabelHtml(page.date, t) })
+              }
+            />
           </div>
         </section>
       )

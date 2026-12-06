@@ -1,23 +1,12 @@
-import {
-  BASELINE_DISPLAY_GATE,
-  dateToPeriodKey,
-  type BaselineResponse,
-  type CityNow,
-  type CityPage,
-  type CitySentence,
-  type CityStationDay,
-} from '@thailand-aq/types';
-import { WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
+import type { CityNow, CityPage, CitySentence, CityStationDay } from '@thailand-aq/types';
+import { CITY_SENTENCE_KEYS, MS_PER_DAY, WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
 import type { i18n } from 'i18next';
 import { SITE } from '@/lib/site';
 import { fetchApi, type FetchOptions } from '@/lib/serverFetch';
 import type { PmBarDay } from '@/components/InfoPanel/PmBarChart';
 import { compassToDeg } from '@/components/InfoPanel/utils.ambient';
-import { pm25ToPcdBand } from '@/utils/pcdBands';
+import { PCD_BANDS, pm25ToPcdBand } from '@/utils/pcdBands';
 import { dateLocale } from '@/utils/locale';
-
-// the baseline sentence is optional: a slow answer must not hold the page up for long
-const BASELINE_TIMEOUT_MS = 1500;
 
 export type CityPageResult =
   { status: 'ok'; page: CityPage } | { status: 'not-found' } | { status: 'unavailable' };
@@ -67,9 +56,6 @@ function isCityPage(body: unknown): body is CityPage {
     (page.radiusKm === undefined || typeof page.radiusKm === 'number') &&
     typeof page.stationCount === 'number' &&
     isNumberOrNull(page.pm25) &&
-    (page.pm25Source === undefined ||
-      page.pm25Source === 'blend' ||
-      page.pm25Source === 'stations') &&
     isNumberOrNull(page.whoMultiple) &&
     Array.isArray(page.stations) &&
     Array.isArray(page.trend) &&
@@ -130,7 +116,7 @@ export function cityUrl(slug: string): string {
  * so the title and description say which day it is.
  */
 export function cityMeta(page: CityPage, t: i18n['t']) {
-  const { name, pm25, date, stationCount, now } = page;
+  const { name, pm25, date, now } = page;
   if (now !== null) {
     const nowPm25 = Math.round(now.pm25);
     return {
@@ -147,9 +133,7 @@ export function cityMeta(page: CityPage, t: i18n['t']) {
     description:
       pm25 === null
         ? t('city.metaDescriptionNoData', { name, date })
-        : page.pm25Source === 'blend'
-          ? t('city.metaDescriptionBlend', { name, pm25: Math.round(pm25), date })
-          : t('city.metaDescription', { name, pm25: Math.round(pm25), date, count: stationCount }),
+        : t('city.metaDescriptionBlend', { name, pm25: Math.round(pm25), date }),
     canonical: cityUrl(page.slug),
   };
 }
@@ -225,6 +209,20 @@ export function timeHtml(isoDate: string): string {
   return `<time datetime="${escapeHtml(isoDate)}">${escapeHtml(formatDay(isoDate))}</time>`;
 }
 
+/**
+ * A past day as the page says it: "yesterday (5 Dec)" when it is yesterday in Bangkok, otherwise
+ * "on 5 Dec", with the day in a <time> element. The date stays next to "yesterday": ISR serves a
+ * page for up to an hour, so a page built before midnight still names the right day.
+ */
+export function dayLabelHtml(isoDate: string, t: i18n['t'], now = new Date()): string {
+  const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - MS_PER_DAY)
+    .toISOString()
+    .slice(0, 10);
+  const key = isoDate === yesterday ? 'city.dayYesterday' : 'city.dayOn';
+  return t(key, { date: timeHtml(isoDate) });
+}
+
 export interface ListedStation {
   id: string;
   name: string;
@@ -287,9 +285,30 @@ export function forecastDayLabel(date: string, lang = 'en'): string {
   });
 }
 
-/** The i18n key that says what the latest hourly value was made from; takes `count`. */
-export function nowSourcesKey({ camsPm25 }: CityNow['latest']): string {
-  return camsPm25 === null ? 'city.nowStationsOnly' : 'city.nowSources';
+type Sentence = { key: string; params: Record<string, number> };
+
+/**
+ * "How we got this number": the latest hour's inputs, as i18n keys with their values. The shares
+ * are whole percentages that add up to 100.
+ */
+export function howWeGotIt(latest: CityNow['latest']): Sentence[] {
+  const excluded = latest.excludedStationIds?.length ?? 0;
+  return [
+    inputsSentence(latest),
+    ...(excluded > 0 ? [{ key: 'city.how.excluded', params: { count: excluded } }] : []),
+    { key: 'city.how.mean', params: {} },
+  ];
+}
+
+function inputsSentence({ stationCount, stationWeight, camsPm25 }: CityNow['latest']): Sentence {
+  if (camsPm25 === null) return { key: 'city.how.stationsOnly', params: { count: stationCount } };
+  const cams = Math.round(camsPm25);
+  if (stationCount === 0) return { key: 'city.how.camsOnly', params: { cams } };
+  const stationShare = Math.round(stationWeight * 100);
+  return {
+    key: 'city.how.blend',
+    params: { count: stationCount, stationShare, camsShare: 100 - stationShare, cams },
+  };
 }
 
 /** The time of day in Thailand, for example "13:00 ICT". */
@@ -303,52 +322,20 @@ export function formatHour(iso: string, lang = 'en'): string {
   return `${time} ICT`;
 }
 
-export interface BaselineDiff {
-  station: string;
-  /** How far the station's reading is from the median for the same day in earlier years, in % */
-  percent: number;
-}
-
-/**
- * The representative station's reading against the median for that day of earlier years. Null when
- * the page has no baseline sentence to give it to (the reading is normal), the station's history
- * is thin (under BASELINE_DISPLAY_GATE years of days), or the API cannot say. Never throws.
- */
-export async function fetchBaselineDiff(
-  page: CityPage,
-  { timeoutMs = BASELINE_TIMEOUT_MS, ...options }: FetchOptions = {},
-): Promise<BaselineDiff | null> {
-  if (!page.drivers?.baselineCategory) return null;
-  const station = page.stations.find((s) => s.id === page.drivers?.representativeStationId);
-  // a station the list leaves out for its name cannot be named in a sentence either
-  if (!station || station.pm25 === null || !isReadableName(station.name)) return null;
-
-  const answer = await fetchApi(`/stations/${encodeURIComponent(station.id)}/baseline`, {
-    ...options,
-    timeoutMs,
-  });
-  const data = (answer?.body as BaselineResponse | null)?.data;
-  if (!answer?.ok || !Array.isArray(data)) return null;
-
-  const [, month, day] = page.date.split('-').map(Number);
-  const typical = data.find((d) => d.month === month && d.day === day);
-  if (!typical || typical.n < BASELINE_DISPLAY_GATE || typical.medianPm25 <= 0) return null;
-  const percent = Math.round(((station.pm25 - typical.medianPm25) / typical.medianPm25) * 100);
-  return { station: station.name, percent };
-}
-
 /** The trend as the bar chart takes it: a day nobody reported has no bar, not a bar of 0. */
 export function trendDays(page: CityPage): PmBarDay[] {
-  return page.trend.map(({ date, pm25, stationCount }) => ({
+  return page.trend.map(({ date, pm25, stationCount, band }) => ({
     date,
     pm25: pm25 ?? 0,
     readingCount: pm25 === null ? 0 : stationCount,
+    // the safety rule can raise a day above the band of its number, as the hero shows it
+    ...(band === undefined ? {} : { band }),
   }));
 }
 
-const BASELINE_PREFIX = 'city.summary.baseline.';
-// a key is plain words and dots; anything else is not one of ours and is not put in the page
-const PLAIN_KEY = /^[A-Za-z][\w.]*$/;
+// only the keys this frontend has words for: anything else (markup, or a key from an API version
+// before or after this one) is not put in the page
+const SENTENCE_KEYS: ReadonlySet<string> = new Set(CITY_SENTENCE_KEYS);
 
 function escapeHtml(text: string): string {
   return text
@@ -358,33 +345,12 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-// The API chose the wording (above or below) from its own comparison; the percentage is worked out
-// here. Where the two disagree, or the percentage is 0, the sentence is left out rather than say
-// the opposite of the figure.
-function agreesWithKey(key: string, diff: BaselineDiff | null): diff is BaselineDiff {
-  if (!diff || diff.percent === 0) return false;
-  const isAbove = /[Aa]bove$/.test(key);
-  return isAbove ? diff.percent > 0 : diff.percent < 0;
-}
-
-// "early November": the part of the month the baseline compares the day with
-export function baselinePeriod(isoDate: string, t: i18n['t']): string {
-  const day = Number(isoDate.slice(8, 10));
-  const month = new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(dateLocale('en'), {
-    month: 'long',
-    timeZone: 'UTC',
-  });
-  return t(`infoPanel.baseline.${dateToPeriodKey(day)}` as never, { month });
-}
-
 export type KeyTile =
   | { kind: 'fires'; count: number }
-  | { kind: 'wind'; from: string; speedKmh: number; deg: number | null }
-  | { kind: 'cams'; pm25: number }
-  | { kind: 'vsUsual'; percent: number };
+  | { kind: 'wind'; from: string; speedKmh: number; deg: number | null };
 
 /** The figures under the headline, one tile each; a figure that is not known has no tile. */
-export function keyTiles(page: CityPage, diff: BaselineDiff | null): KeyTile[] {
+export function keyTiles(page: CityPage): KeyTile[] {
   const { drivers } = page;
   if (!drivers) return [];
   const tiles: KeyTile[] = [];
@@ -398,38 +364,35 @@ export function keyTiles(page: CityPage, diff: BaselineDiff | null): KeyTile[] {
       deg: compassToDeg(drivers.windFrom),
     });
   }
-  if (drivers.camsPm25 !== null) tiles.push({ kind: 'cams', pm25: Math.round(drivers.camsPm25) });
-  if (diff) tiles.push({ kind: 'vsUsual', percent: diff.percent });
   return tiles;
 }
 
 /**
- * The page's summary sentences as HTML, for `set:html`: the day goes in a <time> element, the level
- * sentence gets the AQI category, and the baseline sentences get their station and percentage (or
- * are left out when there is none). Every value the API sent is escaped.
+ * The page's summary sentences as HTML, for `set:html`: a dated sentence gets its day as a <time>
+ * element (`date`) and as "yesterday (5 Dec)" or "on 5 Dec" (`day`), and the level sentence gets
+ * the PCD category: the band the API sent, else the band of the figure. Every value the API sent
+ * is escaped.
  */
-export function summaryHtml(page: CityPage, t: i18n['t'], diff: BaselineDiff | null): string[] {
+export function summaryHtml(page: CityPage, t: i18n['t'], now = new Date()): string[] {
   return page.summary.flatMap(({ key, params }: CitySentence) => {
-    if (!PLAIN_KEY.test(key)) return [];
-    const isBaseline = key.startsWith(BASELINE_PREFIX);
-    if (isBaseline && !agreesWithKey(key, diff)) return [];
+    if (!SENTENCE_KEYS.has(key)) return [];
 
     const values: Record<string, string | number> = {};
     for (const [name, value] of Object.entries(params)) {
       values[name] = typeof value === 'string' ? escapeHtml(value) : value;
     }
-    if (typeof params.date === 'string') {
-      values.date = timeHtml(params.date);
-    }
-    const isLevel = key === 'city.summary.level' || key === 'city.summary.levelBlend';
+    // an API from before the sentences carried their day: they are about the page's day
+    const date = typeof params.date === 'string' ? params.date : page.date;
+    values.date = timeHtml(date);
+    values.day = dayLabelHtml(date, t, now);
+    const isLevel = key === 'city.summary.levelNow' || key === 'city.summary.levelBlend';
     if (isLevel && typeof params.pm25 === 'number') {
-      values.category = t(pm25ToPcdBand(params.pm25).key as never);
+      // the API's band can be raised above the figure's own (the safety rule), as the hero shows it
+      const band =
+        (typeof params.band === 'number' ? PCD_BANDS[params.band] : undefined) ??
+        pm25ToPcdBand(params.pm25);
+      values.category = t(band.key as never);
       values.pm25 = Math.round(params.pm25); // shown whole, banded from the decimal
-    }
-    if (isBaseline && diff) {
-      values.station = escapeHtml(diff.station);
-      values.percent = Math.abs(diff.percent);
-      values.period = baselinePeriod(page.date, t);
     }
     return [t(key as never, values)];
   });

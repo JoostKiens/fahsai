@@ -196,6 +196,7 @@ describe('cityDaysFromHours', () => {
     pm25,
     stationMedian,
     stationCount: 3,
+    stationWeight: 0.6,
   });
   const fullDay = (pm25: number, stationMedian: number | null = null) =>
     Array.from({ length: 24 }, (_, i) => hourEnding(i + 1, pm25, stationMedian));
@@ -204,7 +205,19 @@ describe('cityDaysFromHours', () => {
     expect(cityDaysFromHours(fullDay(30.04)).get('2026-11-27')).toEqual({
       pm25: 30,
       stationCount: 3,
+      hours: 24,
+      stationWeight: 0.6,
+      band: 2,
     });
+  });
+
+  it("gives the stations' mean share of the day's blends, to two decimals", () => {
+    const hours = fullDay(30).map((h, i) => ({ ...h, stationWeight: i < 12 ? 0.5 : 0.8333 }));
+    expect(cityDaysFromHours(hours).get('2026-11-27')?.stationWeight).toBe(0.67);
+  });
+
+  it('counts the hours in the mean', () => {
+    expect(cityDaysFromHours(fullDay(30).slice(0, 20)).get('2026-11-27')?.hours).toBe(20);
   });
 
   it('leaves out a day with fewer than MIN_ROLLING_HOURS hours', () => {
@@ -216,9 +229,12 @@ describe('cityDaysFromHours', () => {
     expect(days.get('2026-11-27')?.pm25).toBe(30);
   });
 
-  it("shows the stations' median on a day the safety rule raises", () => {
+  it('keeps the blend on a day the safety rule raises, and raises only the band', () => {
     // blend mean 30 is Moderate; station median mean 60 is Unhealthy
-    expect(cityDaysFromHours(fullDay(30, 60)).get('2026-11-27')?.pm25).toBe(60);
+    expect(cityDaysFromHours(fullDay(30, 60)).get('2026-11-27')).toMatchObject({
+      pm25: 30,
+      band: 3,
+    });
   });
 
   it('takes the most stations any hour of the day had', () => {
