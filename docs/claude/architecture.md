@@ -441,8 +441,8 @@ GET /api/v1/cities/:slug
   mean of its hourly blends, never the stations' median; null when the blends do not cover the day
   (pm25Source is always 'blend'). trend = the 7 calendar days before today (Bangkok), then today
   so far (kind 'today', from at least 6 hours: TODAY_MIN_HOURS), from the blends only: per day the mean of its hourly blends (cityDaysFromHours in lib/cityBlend.ts), with
-  its band (the safety rule can raise it, as on now; the number stays the blend), the hours and the
-  stations' mean share; null when fewer than 18 hours are stored. pm25 and the day figures of
+  its band (the safety rule can raise it, as on now; the number stays the blend), the hours, the
+  stations' mean share and the end of its latest hour (until: the tooltip's time for today); null when fewer than 18 hours are stored. pm25 and the day figures of
   nearby cities carry the same band. nearby = cities within 250 km, nearest
   first, with the figure and band their own page headlines (cityHeadlineFigures, shared with
   /cities); whoMultiple = pm25 / 15 (WHO 24 h guideline). drivers comes from the context of the

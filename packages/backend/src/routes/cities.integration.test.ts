@@ -409,6 +409,8 @@ describe('GET /api/v1/cities against a real database', () => {
         hours: 24,
         stationWeight: 0.67,
         band: 3,
+        // the hour ending at the next Bangkok midnight, the last of blendDayOn's
+        until: new Date(bangkokMidnightUtcMs(DATE) + 24 * HOUR_MS).toISOString(),
       });
       // levelNow instead when the test runs in the 2 h after Bangkok midnight, when DATE's last blends
       // are recent enough to be the hourly value

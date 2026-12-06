@@ -317,6 +317,7 @@ export type TrendRow = {
   band?: number;
   hours?: number;
   stationWeight?: number;
+  until?: string;
 };
 
 export function trendRows({ trend, forecast }: Pick<CityPage, 'trend' | 'forecast'>): TrendRow[] {
@@ -341,15 +342,15 @@ export function trendRows({ trend, forecast }: Pick<CityPage, 'trend' | 'forecas
 }
 
 /** The rows as the bar chart takes them: a day without a figure has no bar, not a bar of 0. */
-export function trendDays(page: Pick<CityPage, 'trend' | 'forecast' | 'now'>): PmBarDay[] {
-  const asOf = page.now?.latest.validAt;
-  return trendRows(page).map(({ date, pm25, variant, band, hours }) => ({
+export function trendDays(page: Pick<CityPage, 'trend' | 'forecast'>): PmBarDay[] {
+  return trendRows(page).map(({ date, pm25, variant, band, hours, until }) => ({
     date,
     pm25: pm25 ?? 0,
     // the chart only asks whether a day has a figure
     readingCount: pm25 === null ? 0 : 1,
     ...(variant === 'past' ? {} : { variant, hours }),
-    ...(variant === 'today' && asOf !== undefined ? { asOf } : {}),
+    // the end of the day's own latest hour, so the tooltip's time and the bar cover the same hours
+    ...(variant === 'today' && until !== undefined ? { asOf: until } : {}),
     ...(band === undefined ? {} : { band }),
   }));
 }

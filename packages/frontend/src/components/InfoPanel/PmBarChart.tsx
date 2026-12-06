@@ -94,10 +94,11 @@ export function PmBarChart({
   function noteFor({ variant, hours, asOf }: PmBarDay): string | undefined {
     // since midnight, not the last 24 h of the hero; and not "today": ISR serves a page for up to
     // an hour, so one built before midnight is read after
+    // without asOf (an API from before it sent the day's last hour) the note names no time
     if (variant === 'today') {
       return asOf === undefined
-        ? t('pmChart.soFar')
-        : t('pmChart.soFarTo', { time: formatHourIct(asOf, locale) });
+        ? t('pmChart.sinceMidnight')
+        : t('pmChart.sinceMidnightTo', { time: formatHourIct(asOf, locale) });
     }
     if (variant !== 'forecast') return undefined;
     return hours !== undefined && hours < HOURS_PER_DAY
