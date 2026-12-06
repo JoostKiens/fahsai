@@ -100,6 +100,16 @@ describe('cityForecastFromRows', () => {
     });
   });
 
+  it('takes today from the Bangkok date, not the UTC one', () => {
+    // 18:00Z on 24 Nov is 01:00 on 25 Nov in Bangkok: 24 Nov is over
+    const forecast = cityForecastFromRows(
+      [forecastRow(NEWEST, '2026-11-24', 20), forecastRow(NEWEST, '2026-11-25', 40)],
+      new Date('2026-11-24T18:00:00Z'),
+    );
+
+    expect(forecast?.days.map((d) => d.date)).toEqual(['2026-11-25']);
+  });
+
   it('starts at today in Bangkok, leaving out the days already over', () => {
     // 12:50Z on 24 Nov is 19:50 on 24 Nov in Bangkok
     const forecast = cityForecastFromRows(

@@ -14,7 +14,7 @@ export const DEFAULT_BAR_H = 72;
 export const DAY_LABEL_H = 20;
 const HOURS_PER_DAY = 24;
 // more bars than this and a label gives the day only, with the month where it changes
-const MAX_FULL_LABELS = 8;
+const MAX_FULL_LABELS = 7;
 
 /** A day as its short label, for example 24 Oct */
 export function formatDayLabel(isoDate: string, locale: string): string {
@@ -94,6 +94,7 @@ export function PmBarChart({
   const isCompact = days.length > MAX_FULL_LABELS;
 
   function noteFor({ variant, hours, asOf }: PmBarDay): string | undefined {
+    // not "today": ISR serves a page for up to an hour, so one built before midnight is read after
     if (variant === 'today') {
       return asOf === undefined
         ? t('pmChart.soFar')

@@ -92,7 +92,7 @@ export async function fetchCityHours(
   since: string,
   until: string,
 ): Promise<CityHourOfDay[]> {
-  // at most 7 × 24 = 168 rows: one per hour of the trend
+  // at most 8 × 24 = 192 rows: one per hour of the trend (seven days, then today)
   const { data, error } = await supabase
     .from('city_pm25_hourly')
     .select('valid_at, pm25, station_median, station_count, station_weight')

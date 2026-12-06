@@ -319,8 +319,8 @@ export async function buildCityPage(
     if (cached) return cached;
 
     const near = await fetchCityStations(city);
-    // the calendar days before today, whatever the newest complete day: the blends cover each day
-    // within the hour after it ends
+    // the seven calendar days before today, then today so far, whatever the newest complete day:
+    // the blends cover each day within the hour after it ends
     const today = bangkokDateString(now);
     const dates = [...lastDays(offsetDate(today, -1), TREND_DAYS), today];
     const means = stationDayMeans(

@@ -77,7 +77,7 @@ export const CityWithForecast: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.hover(canvas.getByText('6'));
     await expect(
-      await within(document.body).findByText('So far today, to 21:00 ICT'),
+      await within(document.body).findByText('So far, to 21:00 ICT'),
     ).toBeInTheDocument();
     await userEvent.hover(canvas.getByText('7'));
     await expect(await within(document.body).findByText('Forecast')).toBeInTheDocument();
@@ -118,6 +118,20 @@ export const CityWithForecastMobile: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText('29 Nov')).toBeVisible();
     await expect(canvas.getByText('1 Dec')).toBeVisible();
+    await expect(canvas.getByText('30')).toBeVisible();
+  },
+};
+
+// Eight bars on a phone, when no forecast was issued: the labels give the day, as with ten.
+export const CityWithoutForecastMobile: Story = {
+  args: {
+    days: cityWeek.filter((day) => day.variant !== 'forecast'),
+    barHeight: 140,
+    scale: 'pcd',
+  },
+  decorators: CityWithForecastMobile.decorators,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('29 Nov')).toBeVisible();
     await expect(canvas.getByText('30')).toBeVisible();
   },
 };
