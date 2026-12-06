@@ -91,18 +91,24 @@ export async function fetchCityHours(
   // at most 7 × 24 = 168 rows: one per hour of the trend
   const { data, error } = await supabase
     .from('city_pm25_hourly')
-    .select('valid_at, pm25, station_median, station_count')
+    .select('valid_at, pm25, station_median, station_count, station_weight')
     .eq('city_slug', slug)
     .gt('valid_at', since)
     .lte('valid_at', until)
     .order('valid_at')
-    .returns<Pick<CityHourRow, 'valid_at' | 'pm25' | 'station_median' | 'station_count'>[]>();
+    .returns<
+      Pick<
+        CityHourRow,
+        'valid_at' | 'pm25' | 'station_median' | 'station_count' | 'station_weight'
+      >[]
+    >();
   if (error) throw new Error(`city_pm25_hourly: ${error.message}`);
   return data.map((r) => ({
     validAt: r.valid_at,
     pm25: r.pm25,
     stationMedian: r.station_median,
     stationCount: r.station_count,
+    stationWeight: r.station_weight,
   }));
 }
 

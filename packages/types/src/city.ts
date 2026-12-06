@@ -31,16 +31,17 @@ export interface CityStationDay {
 
 export interface CityTrendDay {
   date: string;
-  /**
-   * The mean of the day's hourly blends when at least 18 hours are stored; otherwise the median of
-   * the stations' daily means. Null when neither has a value that day
-   */
+  /** The mean of the day's hourly blends when at least 18 hours are stored; otherwise null */
   pm25: number | null;
   /**
-   * Station days: the stations that reported. Hourly days: the most stations any hour's blend used,
-   * after co-located stations are merged and outliers dropped (always at least 1)
+   * The most stations any hour's blend used, after co-located stations are merged and outliers
+   * dropped; 0 on a day without a figure
    */
   stationCount: number;
+  /** Hourly blends in the day's mean; absent on a day without a figure */
+  hours?: number;
+  /** The stations' mean share of the day's blends, 0 to 1; absent on a day without a figure */
+  stationWeight?: number;
 }
 
 import type { BaselineCategory } from './baseline';
@@ -149,7 +150,7 @@ export interface CityPage extends CityListItem {
   /** As CityTrendDay.stationCount for the same day */
   stationCount: number;
   stations: CityStationDay[];
-  /** The seven days up to and including `date`, oldest first */
+  /** The seven calendar days before today (Bangkok), oldest first */
   trend: CityTrendDay[];
   drivers: CityDrivers | null;
   /** Dated, neutral sentences about the day; empty when no station reported */

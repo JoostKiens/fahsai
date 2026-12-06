@@ -3,6 +3,7 @@ import { WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
 import { bangkokDateString } from '../utils/bkkDate.js';
 import { median } from '../utils/median.js';
 import { offsetDate } from '../utils/trajectory.js';
+import type { CityBlendDay } from './cityBlend.js';
 
 export interface Reading {
   stationId: string;
@@ -74,23 +75,17 @@ export function cityDay(
   };
 }
 
-/** One entry per date, in the order of `dates`, null where no station reported. */
-export function cityTrend(
-  stationIds: string[],
-  means: StationDayMeans,
+/**
+ * One entry per date, in the order of `dates`, from the days the hourly blends cover
+ * (cityDaysFromHours). A day they do not cover has no figure: never the stations' median.
+ */
+export function blendTrend(
   dates: string[],
+  blendDays: ReadonlyMap<string, CityBlendDay>,
 ): CityTrendDay[] {
-  return dates.map((date) => ({ date, ...dayFigure(stationIds, means, date) }));
-}
-
-/** The trend with each day the hourly blends cover (cityDaysFromHours) taken from them instead. */
-export function withHourlyDays(
-  trend: CityTrendDay[],
-  hourlyDays: ReadonlyMap<string, { pm25: number; stationCount: number }>,
-): CityTrendDay[] {
-  return trend.map((day) => {
-    const hourly = hourlyDays.get(day.date);
-    return hourly === undefined ? day : { date: day.date, ...hourly };
+  return dates.map((date) => {
+    const day = blendDays.get(date);
+    return day === undefined ? { date, pm25: null, stationCount: 0 } : { date, ...day };
   });
 }
 

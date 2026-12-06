@@ -173,6 +173,17 @@ export type CityHourOfDay = CityHour & {
   /** the end of the hour the blend is for, ISO */
   validAt: string;
   stationCount: number;
+  /** the stations' share of the blend, 0 to 1 */
+  stationWeight: number;
+};
+
+export type CityBlendDay = {
+  pm25: number;
+  stationCount: number;
+  /** hourly blends in the day's mean */
+  hours: number;
+  /** the stations' mean share of the day's blends, 0 to 1, to two decimals */
+  stationWeight: number;
 };
 
 /**
@@ -182,9 +193,7 @@ export type CityHourOfDay = CityHour & {
  * MIN_ROLLING_HOURS hours, or with no station in any hour (CAMS alone, a model figure that would pass
  * for a measured one), is left out, for the caller to fill from the station days.
  */
-export function cityDaysFromHours(
-  hours: readonly CityHourOfDay[],
-): Map<string, { pm25: number; stationCount: number }> {
+export function cityDaysFromHours(hours: readonly CityHourOfDay[]): Map<string, CityBlendDay> {
   const byDate = new Map<string, CityHourOfDay[]>();
   for (const hour of hours) {
     // the hour ending at 00:00 belongs to the day before
@@ -192,14 +201,19 @@ export function cityDaysFromHours(
     byDate.set(date, [...(byDate.get(date) ?? []), hour]);
   }
 
-  const days = new Map<string, { pm25: number; stationCount: number }>();
+  const days = new Map<string, CityBlendDay>();
   for (const [date, dayHours] of byDate) {
     const rolling = cityRollingValue(dayHours);
     const stationCount = Math.max(...dayHours.map((h) => h.stationCount));
     if (rolling === null || stationCount === 0) continue;
     const medians = dayHours.flatMap((h) => (h.stationMedian === null ? [] : [h.stationMedian]));
     const pm25 = rolling.isBandRaised ? mean(medians) : rolling.pm25;
-    days.set(date, { pm25: Math.round(pm25 * 10) / 10, stationCount });
+    days.set(date, {
+      pm25: Math.round(pm25 * 10) / 10,
+      stationCount,
+      hours: rolling.hours,
+      stationWeight: Math.round(mean(dayHours.map((h) => h.stationWeight)) * 100) / 100,
+    });
   }
   return days;
 }

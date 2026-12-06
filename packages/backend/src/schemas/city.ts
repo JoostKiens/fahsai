@@ -42,12 +42,20 @@ const CityTrendDaySchema = Type.Object({
   date: DateString,
   pm25: Type.Union([Type.Number(), Type.Null()], {
     description:
-      'The mean of the day’s hourly blends when at least 18 hours are stored, otherwise the median of the stations’ daily means; null when neither has a value.',
+      'The mean of the day’s hourly blends when at least 18 hours are stored; otherwise null.',
   }),
   stationCount: Type.Number({
-    description:
-      'Station days: the stations that reported. Hourly days: the most stations any hour’s blend used.',
+    description: 'The most stations any hour’s blend used; 0 on a day without a figure.',
   }),
+  hours: Type.Optional(
+    Type.Integer({ description: 'Hourly blends in the day’s mean; absent without a figure.' }),
+  ),
+  stationWeight: Type.Optional(
+    Type.Number({
+      description:
+        'The stations’ mean share of the day’s blends, 0 to 1 (the rest is CAMS); absent without a figure.',
+    }),
+  ),
 });
 
 const CityDriversSchema = Type.Object({
@@ -161,7 +169,7 @@ export const CityPageSchema = Type.Object({
     description: 'Every station of the city, nearest first.',
   }),
   trend: Type.Array(CityTrendDaySchema, {
-    description: 'The seven days up to and including date, oldest first.',
+    description: 'The seven calendar days before today (Bangkok), oldest first.',
   }),
   drivers: Type.Union([CityDriversSchema, Type.Null()], {
     description: 'What the day’s trajectory and fires say; null when it could not be computed.',

@@ -20,15 +20,14 @@ import { fetchCityCamsAt } from './fetchCityCams.js';
 import { computeScientificContext } from './computeScientificContext.js';
 import { driversFromContext, pickRepresentativeStation } from './cityDrivers.js';
 import {
+  blendTrend,
   cityDay,
-  cityTrend,
   lastDays,
   stationDayMeans,
   whoMultiple,
-  withHourlyDays,
   type Reading,
 } from './cityAggregate.js';
-import { cityDaysFromHours } from './cityBlend.js';
+import { cityDaysFromHours, type CityBlendDay } from './cityBlend.js';
 import { cityPageCacheKey } from './cityPageCacheKey.js';
 import { citySummary } from './citySummary.js';
 import type { StationNearCity } from './cityStations.js';
@@ -220,7 +219,7 @@ async function buildNow(
 async function buildHourlyTrendDays(
   slug: string,
   dates: string[],
-): Promise<{ days: Map<string, { pm25: number; stationCount: number }>; complete: boolean }> {
+): Promise<{ days: Map<string, CityBlendDay>; complete: boolean }> {
   const since = bangkokMidnightIso(dates[0]);
   const until = bangkokMidnightIso(offsetDate(dates[dates.length - 1], 1));
   try {
@@ -265,11 +264,13 @@ export async function buildCityPage(
     if (cached) return cached;
 
     const near = await fetchCityStations(city);
-    const dates = lastDays(date, TREND_DAYS);
+    // the calendar days before today, whatever the newest complete day: the blends cover each day
+    // within the hour after it ends
+    const dates = lastDays(offsetDate(bangkokDateString(now), -1), TREND_DAYS);
     const means = stationDayMeans(
       await fetchReadings(
         near.map((station) => station.id),
-        dates[0],
+        date,
         date,
       ),
     );
@@ -307,14 +308,7 @@ export async function buildCityPage(
       pm25Source: headline.pm25Source,
       stationCount: headline.stationCount,
       stations: day.stations,
-      trend: withHourlyDays(
-        cityTrend(
-          near.map((station) => station.id),
-          means,
-          dates,
-        ),
-        hourlyTrend.days,
-      ),
+      trend: blendTrend(dates, hourlyTrend.days),
       drivers,
       summary: citySummary(headline),
       nearby: nearby.figures,

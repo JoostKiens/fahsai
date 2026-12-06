@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   cityDay,
-  cityTrend,
-  withHourlyDays,
+  blendTrend,
   lastDays,
   stationDayMeans,
   whoMultiple,
@@ -90,38 +89,21 @@ describe('cityDay', () => {
   });
 });
 
-describe('cityTrend', () => {
-  it('gives one entry per date, oldest first, with null where no station reported', () => {
-    const means = stationDayMeans([
-      reading('a', '2026-11-02T01:00:00Z', 10),
-      reading('b', '2026-11-02T01:00:00Z', 30),
-      reading('a', '2026-11-04T01:00:00Z', 40),
-    ]);
+describe('blendTrend', () => {
+  const blendDay = { pm25: 40.5, stationCount: 4, hours: 24, stationWeight: 0.67 };
 
-    expect(cityTrend(['a', 'b'], means, ['2026-11-02', '2026-11-03', '2026-11-04'])).toEqual([
-      { date: '2026-11-02', pm25: 20, stationCount: 2 },
-      { date: '2026-11-03', pm25: null, stationCount: 0 },
-      { date: '2026-11-04', pm25: 40, stationCount: 1 },
-    ]);
-  });
-});
-
-describe('withHourlyDays', () => {
-  const trend = [
-    { date: '2026-11-02', pm25: 12, stationCount: 2 },
-    { date: '2026-11-03', pm25: null, stationCount: 0 },
-  ];
-
-  it('takes a day the hourly blends cover from them', () => {
-    const days = new Map([['2026-11-03', { pm25: 40.5, stationCount: 4 }]]);
-    expect(withHourlyDays(trend, days)).toEqual([
-      trend[0],
-      { date: '2026-11-03', pm25: 40.5, stationCount: 4 },
+  it('gives one entry per date, oldest first, from the blend days', () => {
+    const days = new Map([['2026-11-03', blendDay]]);
+    expect(blendTrend(['2026-11-02', '2026-11-03'], days)).toEqual([
+      { date: '2026-11-02', pm25: null, stationCount: 0 },
+      { date: '2026-11-03', ...blendDay },
     ]);
   });
 
-  it('keeps the station trend without hourly days', () => {
-    expect(withHourlyDays(trend, new Map())).toEqual(trend);
+  it('gives a day without a blend no figure', () => {
+    expect(blendTrend(['2026-11-02'], new Map())).toEqual([
+      { date: '2026-11-02', pm25: null, stationCount: 0 },
+    ]);
   });
 });
 
