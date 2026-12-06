@@ -320,33 +320,36 @@ export type TrendRow = {
 };
 
 export function trendRows({ trend, forecast }: Pick<CityPage, 'trend' | 'forecast'>): TrendRow[] {
-  const past = trend.map(({ kind, ...day }): TrendRow => ({
-    ...day,
-    variant: kind === 'today' ? 'today' : 'past',
+  const forecastRows = (forecast?.days ?? []).map(({ date, pm25, band, hours }): TrendRow => ({
+    date,
+    variant: 'forecast',
+    pm25,
+    stationCount: 0,
+    band,
+    hours,
   }));
+  const forecastOn = new Map(forecastRows.map((row) => [row.date, row]));
+  const days = trend.map(({ kind, ...day }): TrendRow => {
+    // until today has a figure so far, it shows the forecast for the hours left
+    const todayForecast =
+      kind === 'today' && day.pm25 === null ? forecastOn.get(day.date) : undefined;
+    return todayForecast ?? { ...day, variant: kind === 'today' ? 'today' : 'past' };
+  });
   const lastDate = trend.at(-1)?.date ?? '';
-  // an API from before today was in the trend still sends today as a forecast day
-  const next = (forecast?.days ?? [])
-    .filter(({ date }) => date > lastDate)
-    .map(({ date, pm25, band, hours }): TrendRow => ({
-      date,
-      variant: 'forecast',
-      pm25,
-      stationCount: 0,
-      band,
-      hours,
-    }));
-  return [...past, ...next];
+  // an API from before today was in the trend sends today as a forecast day only
+  return [...days, ...forecastRows.filter(({ date }) => date > lastDate)];
 }
 
 /** The rows as the bar chart takes them: a day without a figure has no bar, not a bar of 0. */
-export function trendDays(page: Pick<CityPage, 'trend' | 'forecast'>): PmBarDay[] {
-  return trendRows(page).map(({ date, pm25, variant, band }) => ({
+export function trendDays(page: Pick<CityPage, 'trend' | 'forecast' | 'now'>): PmBarDay[] {
+  const asOf = page.now?.latest.validAt;
+  return trendRows(page).map(({ date, pm25, variant, band, hours }) => ({
     date,
     pm25: pm25 ?? 0,
     // the chart only asks whether a day has a figure
     readingCount: pm25 === null ? 0 : 1,
-    ...(variant === 'past' ? {} : { variant }),
+    ...(variant === 'past' ? {} : { variant, hours }),
+    ...(variant === 'today' && asOf !== undefined ? { asOf } : {}),
     ...(band === undefined ? {} : { band }),
   }));
 }

@@ -156,9 +156,10 @@
   "infoPanel.baseline.yearCurve": "รูปแบบตามฤดูกาล",
   "infoPanel.baseline.limitedHistory": "ข้อมูลสำหรับช่วงเวลานี้ของปียังมีน้อย — การเปรียบเทียบนี้อาจไม่แม่นยำนัก",
 
-  "pmChart.soFar": "ถึงตอนนี้",
-  "pmChart.forecastShort": "คาด",
+  "pmChart.soFar": "วันนี้ถึงตอนนี้",
+  "pmChart.soFarTo": "วันนี้ ถึง {{time}}",
   "pmChart.forecast": "คาดการณ์",
+  "pmChart.forecastRestOfDay": "คาดการณ์ช่วงที่เหลือของวัน",
   "city.summary.levelNow": "PM2.5 in {{city}} is {{pm25}} µg/m³ ({{category}} on the Thai PCD scale), the average of Fahsai’s hourly estimates over the past day. They combine ground stations with an atmospheric model and are never shown better than the stations’ own level. That is {{multiple}} times the WHO 24-hour guideline of 15 µg/m³.",
   "city.summary.levelBlend": "PM2.5 in {{city}} {{day}} was {{pm25}} µg/m³ ({{category}} on the Thai PCD scale), from Fahsai’s hourly estimates for the day, which combine ground stations with an atmospheric model and are never shown better than the stations’ own level. That is {{multiple}} times the WHO 24-hour guideline of 15 µg/m³.",
   "city.summary.fires": "Fires have been detected along the path the air took to get here {{day}} ({{count}} detections).",

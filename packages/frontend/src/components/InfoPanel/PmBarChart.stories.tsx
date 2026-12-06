@@ -44,6 +44,7 @@ export const CityPage: Story = {
 
 // The city page's week since JOO-148: seven past days, today so far, then two forecast days.
 // 30 Nov is raised by the safety rule: its number is the blend (24), its colour the stations' band.
+// Today has 21 of its 24 hours, to 21:00 ICT: the strip under it is that share of the day.
 const cityWeek: PmBarDay[] = [
   { date: '2026-11-29', pm25: 24.4, readingCount: 101 },
   { date: '2026-11-30', pm25: 24, readingCount: 101, band: 2 },
@@ -52,9 +53,16 @@ const cityWeek: PmBarDay[] = [
   { date: '2026-12-03', pm25: 33, readingCount: 101 },
   { date: '2026-12-04', pm25: 24.7, readingCount: 101 },
   { date: '2026-12-05', pm25: 31, readingCount: 101 },
-  { date: '2026-12-06', pm25: 39.4, readingCount: 101, variant: 'today' },
-  { date: '2026-12-07', pm25: 23, readingCount: 1, variant: 'forecast' },
-  { date: '2026-12-08', pm25: 25.4, readingCount: 1, variant: 'forecast' },
+  {
+    date: '2026-12-06',
+    pm25: 39.4,
+    readingCount: 101,
+    variant: 'today',
+    hours: 21,
+    asOf: '2026-12-06T14:00:00Z',
+  },
+  { date: '2026-12-07', pm25: 23, readingCount: 1, variant: 'forecast', hours: 24 },
+  { date: '2026-12-08', pm25: 25.4, readingCount: 1, variant: 'forecast', hours: 24 },
 ];
 
 export const CityWithForecast: Story = {
@@ -66,22 +74,35 @@ export const CityWithForecast: Story = {
       </div>
     ),
   ],
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText('so far')).toBeVisible();
-    await expect(canvas.getAllByText('forecast')).toHaveLength(2);
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(canvas.getByText('6'));
+    await expect(
+      await within(document.body).findByText('So far today, to 21:00 ICT'),
+    ).toBeInTheDocument();
+    await userEvent.hover(canvas.getByText('7'));
+    await expect(await within(document.body).findByText('Forecast')).toBeInTheDocument();
   },
 };
 
-// Before 06:00 Bangkok time today has too few hours for a figure: its label stays, without a bar.
+// Before 06:00 Bangkok time today has too few hours for a figure: it shows the forecast for the
+// hours left instead.
 export const CityEarlyMorning: Story = {
   args: {
-    days: cityWeek.map((day) =>
-      day.variant === 'today' ? { ...day, pm25: 0, readingCount: 0 } : day,
+    days: cityWeek.map((day): PmBarDay =>
+      day.variant === 'today'
+        ? { date: day.date, pm25: 36, readingCount: 1, variant: 'forecast', hours: 19 }
+        : day,
     ),
     barHeight: 140,
     scale: 'pcd',
   },
   decorators: CityWithForecast.decorators,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(canvas.getByText('6'));
+    await expect(
+      await within(document.body).findByText('Forecast for the rest of the day'),
+    ).toBeInTheDocument();
+  },
 };
 
 // Ten bars on a phone: the labels give the day, and the month where it changes.

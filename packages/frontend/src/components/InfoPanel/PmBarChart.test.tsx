@@ -64,16 +64,18 @@ describe('PmBarChart on the server', () => {
       expect(html).toContain('dashed');
     });
 
-    it('labels today "so far" and the forecast days "forecast"', () => {
-      const html = render(undefined, 'pcd', WEEK);
-      expect(html).toContain('so far');
-      expect(html).toContain('forecast');
+    it('puts a strip under today that fills with its hours, and no label', () => {
+      const html = render(undefined, 'pcd', [
+        { date: '2026-12-01', pm25: 20, readingCount: 1, variant: 'today', hours: 6 },
+      ]);
+      expect(html).toContain('width:25%');
+      expect(html).not.toContain('so far');
     });
 
-    it('leaves a chart without a forecast as it was: no divider, no second label', () => {
+    it('leaves a chart without today or a forecast as it was: no strip, no dashes', () => {
       const html = render();
       expect(html).not.toContain('dashed');
-      expect(html).not.toContain('so far');
+      expect(html).not.toContain('width:');
     });
   });
 });

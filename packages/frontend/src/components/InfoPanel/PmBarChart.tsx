@@ -12,8 +12,7 @@ import { dateLocale } from '@/utils/locale';
 /** The bar height the info panel uses, in px */
 export const DEFAULT_BAR_H = 72;
 export const DAY_LABEL_H = 20;
-// a second label line, for "so far" and "forecast"
-const KIND_LABEL_H = 14;
+const HOURS_PER_DAY = 24;
 // more bars than this and a label gives the day only, with the month where it changes
 const MAX_FULL_LABELS = 8;
 
@@ -28,18 +27,23 @@ export function formatDayLabel(isoDate: string, locale: string): string {
 
 /**
  * What a bar needs of a day; a day without readings (readingCount 0) keeps its label, no bar.
- * `variant` places the day in time: over ('past', the default), today so far, or a forecast, which
- * is hatched and outlined so it never reads as measured. `band` colours a PCD bar when the safety
- * rule raised it above the band of pm25.
+ * `variant` places the day in time: over ('past', the default), today so far, which has a strip
+ * under it that fills with the day's hours, or a forecast, which is hatched and outlined so it
+ * never reads as measured. `band` colours a PCD bar when the safety rule raised it above the band
+ * of pm25.
  */
 export type PmBarDay = Pick<StationDayHistory, 'date' | 'pm25' | 'readingCount'> & {
   variant?: 'past' | 'today' | 'forecast';
   band?: number;
+  /** Hours in the figure: today's so far, or a forecast's (under 24: the rest of the day) */
+  hours?: number;
+  /** Today: the end of the latest hour in the figure (ISO), for the tooltip */
+  asOf?: string;
 };
 
-type TooltipState = { value: number; x: number; y: number } | null;
+type Tooltip = { value: number; note?: string; x: number; y: number };
 
-function BarTooltip({ value, x, y }: { value: number; x: number; y: number }) {
+function BarTooltip({ value, note, x, y }: Tooltip) {
   return createPortal(
     <div
       className="fixed z-60 pointer-events-none"
@@ -53,6 +57,7 @@ function BarTooltip({ value, x, y }: { value: number; x: number; y: number }) {
         className="bg-zinc-950 border border-zinc-800 text-zinc-100 text-[11px] font-semibold tabular-nums px-2 py-1 rounded shadow-lg whitespace-nowrap"
       >
         {Math.round(value)} <span className="font-normal opacity-60">µg/m³</span>
+        {note && <div className="font-normal text-zinc-400">{note}</div>}
       </motion.div>
     </div>,
     document.body,
@@ -86,13 +91,22 @@ export function PmBarChart({
 }) {
   const { t, i18n } = useTranslation();
   const locale = dateLocale(i18n.language);
-  const hasKinds = days.some((d) => d.variant !== undefined && d.variant !== 'past');
-  const labelH = hasKinds ? DAY_LABEL_H + KIND_LABEL_H : DAY_LABEL_H;
   const isCompact = days.length > MAX_FULL_LABELS;
-  const firstForecast = days.find((d) => d.variant === 'forecast')?.date;
+
+  function noteFor({ variant, hours, asOf }: PmBarDay): string | undefined {
+    if (variant === 'today') {
+      return asOf === undefined
+        ? t('pmChart.soFar')
+        : t('pmChart.soFarTo', { time: formatHourIct(asOf, locale) });
+    }
+    if (variant !== 'forecast') return undefined;
+    return hours !== undefined && hours < HOURS_PER_DAY
+      ? t('pmChart.forecastRestOfDay')
+      : t('pmChart.forecast');
+  }
 
   const maxPm25 = niceMax(Math.max(...days.map((d) => d.pm25), 1)).max;
-  const [tooltip, setTooltip] = useState<TooltipState>(null);
+  const [tooltip, setTooltip] = useState<Tooltip | null>(null);
   const [activeDate, setActiveDate] = useState<string | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
 
@@ -133,17 +147,18 @@ export function PmBarChart({
       <div className="flex items-stretch gap-1">
         <div
           className="flex flex-col justify-between text-[11px] text-zinc-500 font-mono text-right shrink-0"
-          style={{ paddingBottom: `${labelH}px` }}
+          style={{ paddingBottom: `${DAY_LABEL_H}px` }}
         >
           <span>{Math.round(maxPm25)}</span>
           <span>0</span>
         </div>
         <div
           ref={chartRef}
-          className="@container flex items-end gap-1.5 flex-1"
-          style={{ height: `${barHeight + labelH}px` }}
+          className="flex items-end gap-1.5 flex-1"
+          style={{ height: `${barHeight + DAY_LABEL_H}px` }}
         >
-          {days.map(({ date, pm25: val, readingCount, variant = 'past', band }, i) => {
+          {days.map((day, i) => {
+            const { date, pm25: val, readingCount, variant = 'past', band, hours } = day;
             const barH =
               readingCount > 0 ? Math.max(2, Math.round((val / maxPm25) * barHeight)) : 0;
             const [[sr, sg, sb], [r, g, b]] = barColors(val, scale, band);
@@ -155,16 +170,9 @@ export function PmBarChart({
               ? `repeating-linear-gradient(135deg, rgba(${sr},${sg},${sb},0.45) 0 3px, transparent 3px 7px)`
               : `linear-gradient(to bottom, rgba(${sr},${sg},${sb},0.7), rgba(${sr},${sg},${sb},0.1))`;
 
-            return [
-              date === firstForecast && (
-                // "now": the measured days before it, the forecast after
-                <div
-                  key="now"
-                  aria-hidden="true"
-                  className="self-stretch border-l border-dashed border-zinc-500"
-                  style={{ marginBottom: `${labelH}px` }}
-                />
-              ),
+            const note = noteFor(day);
+
+            return (
               <div
                 key={date}
                 className="flex flex-col items-center flex-1 min-w-0"
@@ -173,6 +181,7 @@ export function PmBarChart({
                   const col = e.currentTarget.getBoundingClientRect();
                   setTooltip({
                     value: val,
+                    note,
                     x: col.left + col.width / 2,
                     y: col.top + (barHeight - barH),
                   });
@@ -192,6 +201,7 @@ export function PmBarChart({
                     const col = e.currentTarget.getBoundingClientRect();
                     setTooltip({
                       value: val,
+                      note,
                       x: col.left + col.width / 2,
                       y: col.top + (barHeight - barH),
                     });
@@ -200,7 +210,7 @@ export function PmBarChart({
                 }}
               >
                 <div
-                  className="w-full"
+                  className="relative w-full"
                   style={{
                     height: `${barH}px`,
                     marginTop: `${barHeight - barH}px`,
@@ -214,7 +224,23 @@ export function PmBarChart({
                         }
                       : {}),
                   }}
-                />
+                >
+                  {variant === 'today' && hasData && hours !== undefined && (
+                    // the share of the day the figure covers so far
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-0 -bottom-[3px] h-[2px] bg-zinc-700"
+                    >
+                      <div
+                        className="h-full"
+                        style={{
+                          width: `${Math.min(1, hours / HOURS_PER_DAY) * 100}%`,
+                          background: `rgb(${r},${g},${b})`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
                 <span
                   className={`text-[11px] whitespace-nowrap mt-1 ${hasData ? 'text-zinc-300' : 'text-zinc-500'}`}
                 >
@@ -222,25 +248,24 @@ export function PmBarChart({
                     ? compactDayLabel(date, days[i - 1]?.date, locale)
                     : formatDayLabel(date, locale)}
                 </span>
-                {variant === 'today' && (
-                  <span className="text-[10px] leading-none whitespace-nowrap text-zinc-400">
-                    {t('pmChart.soFar')}
-                  </span>
-                )}
-                {isForecast && (
-                  // equal columns: on a narrow chart "forecast" is wider than its bar
-                  <span className="text-[10px] leading-none whitespace-nowrap text-zinc-400">
-                    <span className="@min-[480px]:hidden">{t('pmChart.forecastShort')}</span>
-                    <span className="hidden @min-[480px]:inline">{t('pmChart.forecast')}</span>
-                  </span>
-                )}
-              </div>,
-            ];
+              </div>
+            );
           })}
         </div>
       </div>
     </>
   );
+}
+
+/** The end of an hour (ISO) as a time in Thailand, for example "13:00 ICT" */
+function formatHourIct(iso: string, locale: string): string {
+  const time = new Date(iso).toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Asia/Bangkok',
+  });
+  return `${time} ICT`;
 }
 
 /** A day as a short label among many bars: "29 Nov" on the first and where the month changes, else "30" */
