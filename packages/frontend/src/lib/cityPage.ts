@@ -271,20 +271,6 @@ export function nowWhoMultiple(now: CityNow): number {
   return Math.round((now.pm25 / WHO_PM25_24H_UGM3) * 10) / 10;
 }
 
-/**
- * A forecast day (YYYY-MM-DD, Bangkok) as a weekday and date, for example "Wed 25 Nov". Not
- * "Today": ISR serves the page for up to an hour, so a page built before midnight would call
- * yesterday today.
- */
-export function forecastDayLabel(date: string, lang = 'en'): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(dateLocale(lang), {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
-}
-
 type Sentence = { key: string; params: Record<string, number> };
 
 /**
@@ -322,12 +308,46 @@ export function formatHour(iso: string, lang = 'en'): string {
   return `${time} ICT`;
 }
 
-/** The trend as the bar chart takes it: a day nobody reported has no bar, not a bar of 0. */
-export function trendDays(page: CityPage): PmBarDay[] {
-  return page.trend.map(({ date, pm25, stationCount }) => ({
+/** A day of the chart and its table: the past week, today so far, then the forecast days. */
+export type TrendRow = {
+  date: string;
+  variant: 'past' | 'today' | 'forecast';
+  pm25: number | null;
+  stationCount: number;
+  band?: number;
+  hours?: number;
+  stationWeight?: number;
+};
+
+export function trendRows({ trend, forecast }: Pick<CityPage, 'trend' | 'forecast'>): TrendRow[] {
+  const past = trend.map(({ kind, ...day }): TrendRow => ({
+    ...day,
+    variant: kind === 'today' ? 'today' : 'past',
+  }));
+  const lastDate = trend.at(-1)?.date ?? '';
+  // an API from before today was in the trend still sends today as a forecast day
+  const next = (forecast?.days ?? [])
+    .filter(({ date }) => date > lastDate)
+    .map(({ date, pm25, band, hours }): TrendRow => ({
+      date,
+      variant: 'forecast',
+      pm25,
+      stationCount: 0,
+      band,
+      hours,
+    }));
+  return [...past, ...next];
+}
+
+/** The rows as the bar chart takes them: a day without a figure has no bar, not a bar of 0. */
+export function trendDays(page: Pick<CityPage, 'trend' | 'forecast'>): PmBarDay[] {
+  return trendRows(page).map(({ date, pm25, variant, band }) => ({
     date,
     pm25: pm25 ?? 0,
-    readingCount: pm25 === null ? 0 : stationCount,
+    // the chart only asks whether a day has a figure
+    readingCount: pm25 === null ? 0 : 1,
+    ...(variant === 'past' ? {} : { variant }),
+    ...(band === undefined ? {} : { band }),
   }));
 }
 

@@ -1,36 +1,50 @@
 ---
-import type { CityTrendDay } from '@thailand-aq/types';
 import type { i18n } from 'i18next';
-import { formatDay } from '@/lib/cityPage';
+import { formatDay, type TrendRow } from '@/lib/cityPage';
+import { PCD_BANDS, pm25ToPcdBand } from '@/utils/pcdBands';
 
 interface Props {
-  trend: CityTrendDay[];
+  rows: TrendRow[];
   t: i18n['t'];
 }
 
-const { trend, t } = Astro.props;
+const { rows, t } = Astro.props;
+const KIND_KEY = { past: 'city.kindPast', today: 'city.kindSoFar', forecast: 'city.kindForecast' } as const;
+
+function bandName({ pm25, band }: TrendRow): string {
+  if (pm25 === null) return '';
+  return t(((band === undefined ? undefined : PCD_BANDS[band]) ?? pm25ToPcdBand(pm25)).key as never);
+}
+
+function noFigure({ variant }: TrendRow): string {
+  return t(variant === 'today' ? 'city.noEstimateYet' : 'city.noReading');
+}
 ---
 
 <table class="mt-2 w-full border-collapse text-[13px]">
   <thead>
     <tr class="text-left text-[11px] text-zinc-400">
       <th class="py-1.5 font-medium">{t('city.colDate')}</th>
+      <th class="py-1.5 font-medium">{t('city.colKind')}</th>
       <th class="py-1.5 text-right font-medium">{t('city.colPm25')}</th>
+      <th class="py-1.5 pl-2 font-medium">{t('city.colBand')}</th>
       <th class="py-1.5 text-right font-medium">{t('city.colHours')}</th>
       <th class="py-1.5 text-right font-medium">{t('city.colStationShare')}</th>
     </tr>
   </thead>
   <tbody>
     {
-      trend.map((day) => (
+      rows.map((row) => (
         <tr class="border-t border-zinc-800">
           <td class="py-1.5">
-            <time datetime={day.date}>{formatDay(day.date)}</time>
+            <time datetime={row.date}>{formatDay(row.date)}</time>
           </td>
-          <td class="py-1.5 text-right font-mono">{day.pm25 === null ? t('city.noReading') : Math.round(day.pm25)}</td>
-          <td class="py-1.5 text-right font-mono">{day.hours ?? ''}</td>
+          <td class="py-1.5 text-zinc-400">{t(KIND_KEY[row.variant])}</td>
+          <td class="py-1.5 text-right font-mono">{row.pm25 === null ? noFigure(row) : Math.round(row.pm25)}</td>
+          <td class="py-1.5 pl-2">{bandName(row)}</td>
+          <td class="py-1.5 text-right font-mono">{row.hours ?? ''}</td>
           <td class="py-1.5 text-right font-mono">
-            {day.stationWeight === undefined ? '' : `${Math.round(day.stationWeight * 100)}%`}
+            {row.stationWeight === undefined ? '' : `${Math.round(row.stationWeight * 100)}%`}
           </td>
         </tr>
       ))

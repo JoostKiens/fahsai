@@ -11,7 +11,6 @@ import {
   dayLabelHtml,
   fetchCityPage,
   formatDay,
-  forecastDayLabel,
   formatHour,
   listedMeasured,
   listedStations,
@@ -294,7 +293,7 @@ describe('summaryHtml', () => {
 });
 
 describe('trendDays', () => {
-  it('keeps a day nobody reported as a day without readings', () => {
+  it('keeps a day without a figure as a day without a bar', () => {
     const page = {
       ...PAGE,
       trend: [
@@ -305,8 +304,56 @@ describe('trendDays', () => {
 
     expect(trendDays(page)).toEqual([
       { date: '2026-11-02', pm25: 0, readingCount: 0 },
-      { date: '2026-11-03', pm25: 11, readingCount: 17 },
+      { date: '2026-11-03', pm25: 11, readingCount: 1 },
     ]);
+  });
+
+  it('marks today as so far and carries the raised band', () => {
+    const page = {
+      ...PAGE,
+      trend: [{ date: '2026-11-04', kind: 'today' as const, pm25: 30, stationCount: 5, band: 2 }],
+    };
+
+    expect(trendDays(page)).toEqual([
+      { date: '2026-11-04', pm25: 30, readingCount: 1, variant: 'today', band: 2 },
+    ]);
+  });
+
+  it('follows today with the forecast days', () => {
+    const page = {
+      ...PAGE,
+      trend: [{ date: '2026-11-04', kind: 'today' as const, pm25: 30, stationCount: 5 }],
+      forecast: {
+        issuedAt: '2026-11-04T05:00:00Z',
+        factor: 1,
+        days: [{ date: '2026-11-05', pm25: 40, band: 2, hours: 24 }],
+      },
+    };
+
+    expect(trendDays(page).at(-1)).toEqual({
+      date: '2026-11-05',
+      pm25: 40,
+      readingCount: 1,
+      variant: 'forecast',
+      band: 2,
+    });
+  });
+
+  it('leaves out a forecast day the trend already has', () => {
+    const page = {
+      ...PAGE,
+      trend: [{ date: '2026-11-04', pm25: 30, stationCount: 5 }],
+      forecast: {
+        issuedAt: '2026-11-04T05:00:00Z',
+        factor: 1,
+        days: [
+          { date: '2026-11-04', pm25: 35, band: 2, hours: 10 },
+          { date: '2026-11-05', pm25: 40, band: 2, hours: 24 },
+        ],
+      },
+    };
+
+    expect(trendDays(page).map(({ date }) => date)).toEqual(['2026-11-04', '2026-11-05']);
   });
 });
 
@@ -405,10 +452,6 @@ describe('the hourly value', () => {
     });
 
     expect(await fetchCityPage('chiang-mai', { fetchFn })).toEqual({ status: 'unavailable' });
-  });
-
-  it('labels forecast days by weekday and date, never as today', () => {
-    expect(forecastDayLabel('2026-11-27')).toBe('Fri 27 Nov');
   });
 
   it('is unavailable when a forecast lacks its hours or factor', async () => {
