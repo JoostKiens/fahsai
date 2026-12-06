@@ -25,7 +25,6 @@ import {
   listedMeasured,
   listedStations,
   summaryHtml,
-  timeHtml,
   trendDays,
 } from '@/lib/cityPage';
 import { fetchCityList } from '@/lib/sitemap';
@@ -84,7 +83,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
             set:html={
               page.now
                 ? t('city.metaLineNow', { time: formatHour(page.now.latest.validAt, lang) })
-                : t('city.metaLineBlend', { date: timeHtml(page.date) })
+                : t('city.metaLineBlend', { day: dayLabelHtml(page.date, t) })
             }
           />
         )
@@ -206,7 +205,16 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
             <p>{t('city.dataStations', { km: page.radiusKm })}</p>
             <p>{t('city.dataFires')}</p>
             <p>{t('city.dataModel')}</p>
-            <p set:html={t('city.dataDate', { date: timeHtml(page.date) })} />
+            <p
+              set:html={
+                page.now
+                  ? t('city.dataDateNow', {
+                      time: formatHour(page.now.latest.validAt, lang),
+                      day: dayLabelHtml(page.date, t),
+                    })
+                  : t('city.dataDate', { day: dayLabelHtml(page.date, t) })
+              }
+            />
           </div>
         </section>
       )
