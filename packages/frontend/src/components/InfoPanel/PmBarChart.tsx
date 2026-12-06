@@ -11,10 +11,9 @@ import { dateLocale } from '@/utils/locale';
 
 /** The bar height the info panel uses, in px */
 export const DEFAULT_BAR_H = 72;
-export const DAY_LABEL_H = 20;
+// two lines: the weekday, then day/month
+export const DAY_LABEL_H = 32;
 const HOURS_PER_DAY = 24;
-// more bars than this and a label gives the day only, with the month where it changes
-const MAX_FULL_LABELS = 7;
 
 /** A day as its short label, for example 24 Oct */
 export function formatDayLabel(isoDate: string, locale: string): string {
@@ -91,7 +90,6 @@ export function PmBarChart({
 }) {
   const { t, i18n } = useTranslation();
   const locale = dateLocale(i18n.language);
-  const isCompact = days.length > MAX_FULL_LABELS;
 
   function noteFor({ variant, hours, asOf }: PmBarDay): string | undefined {
     // not "today": ISR serves a page for up to an hour, so one built before midnight is read after
@@ -158,7 +156,7 @@ export function PmBarChart({
           className="flex items-end gap-1.5 flex-1"
           style={{ height: `${barHeight + DAY_LABEL_H}px` }}
         >
-          {days.map((day, i) => {
+          {days.map((day) => {
             const { date, pm25: val, readingCount, variant = 'past', band, hours } = day;
             const barH =
               readingCount > 0 ? Math.max(2, Math.round((val / maxPm25) * barHeight)) : 0;
@@ -242,12 +240,11 @@ export function PmBarChart({
                     </div>
                   )}
                 </div>
-                <span
-                  className={`text-[11px] whitespace-nowrap mt-1 ${hasData ? 'text-zinc-300' : 'text-zinc-500'}`}
-                >
-                  {isCompact
-                    ? compactDayLabel(date, days[i - 1]?.date, locale)
-                    : formatDayLabel(date, locale)}
+                <span className="mt-1 flex flex-col items-center leading-tight whitespace-nowrap">
+                  <span className={`text-[11px] ${hasData ? 'text-zinc-300' : 'text-zinc-500'}`}>
+                    {formatWeekday(date, locale)}
+                  </span>
+                  <span className="text-[10px] text-zinc-500">{formatDayMonth(date)}</span>
                 </span>
               </div>
             );
@@ -269,8 +266,15 @@ function formatHourIct(iso: string, locale: string): string {
   return `${time} ICT`;
 }
 
-/** A day as a short label among many bars: "29 Nov" on the first and where the month changes, else "30" */
-function compactDayLabel(isoDate: string, previous: string | undefined, locale: string): string {
-  const isNewMonth = previous === undefined || previous.slice(0, 7) !== isoDate.slice(0, 7);
-  return isNewMonth ? formatDayLabel(isoDate, locale) : String(Number(isoDate.slice(8, 10)));
+/** The weekday of a day, for example "Wed" */
+function formatWeekday(isoDate: string, locale: string): string {
+  return new Date(isoDate + 'T00:00:00Z').toLocaleDateString(locale, {
+    weekday: 'short',
+    timeZone: 'UTC',
+  });
+}
+
+/** A day as day/month, for example "6/12" */
+function formatDayMonth(isoDate: string): string {
+  return `${Number(isoDate.slice(8, 10))}/${Number(isoDate.slice(5, 7))}`;
 }

@@ -36,7 +36,7 @@ export const CityPage: Story = {
     ),
   ],
   play: async ({ canvas, userEvent }) => {
-    const [lastBarLabel] = canvas.getAllByText('24 Oct');
+    const [lastBarLabel] = canvas.getAllByText('24/10');
     await userEvent.hover(lastBarLabel);
     await expect(await within(document.body).findByText('22')).toHaveTextContent('22 µg/m³');
   },
@@ -75,11 +75,11 @@ export const CityWithForecast: Story = {
     ),
   ],
   play: async ({ canvas, userEvent }) => {
-    await userEvent.hover(canvas.getByText('6'));
+    await userEvent.hover(canvas.getByText('6/12'));
     await expect(
       await within(document.body).findByText('So far, to 21:00 ICT'),
     ).toBeInTheDocument();
-    await userEvent.hover(canvas.getByText('7'));
+    await userEvent.hover(canvas.getByText('7/12'));
     await expect(await within(document.body).findByText('Forecast')).toBeInTheDocument();
   },
 };
@@ -98,14 +98,14 @@ export const CityEarlyMorning: Story = {
   },
   decorators: CityWithForecast.decorators,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.hover(canvas.getByText('6'));
+    await userEvent.hover(canvas.getByText('6/12'));
     await expect(
       await within(document.body).findByText('Forecast for the rest of the day'),
     ).toBeInTheDocument();
   },
 };
 
-// Ten bars on a phone: the labels give the day, and the month where it changes.
+// Ten bars on a phone: each label is the weekday over day/month.
 export const CityWithForecastMobile: Story = {
   args: { days: cityWeek, barHeight: 140, scale: 'pcd' },
   decorators: [
@@ -116,13 +116,12 @@ export const CityWithForecastMobile: Story = {
     ),
   ],
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('29 Nov')).toBeVisible();
-    await expect(canvas.getByText('1 Dec')).toBeVisible();
-    await expect(canvas.getByText('30')).toBeVisible();
+    await expect(canvas.getByText('29/11')).toBeVisible();
+    await expect(canvas.getByText('1/12')).toBeVisible();
   },
 };
 
-// Eight bars on a phone, when no forecast was issued: the labels give the day, as with ten.
+// Eight bars on a phone, when no forecast was issued.
 export const CityWithoutForecastMobile: Story = {
   args: {
     days: cityWeek.filter((day) => day.variant !== 'forecast'),
@@ -131,7 +130,7 @@ export const CityWithoutForecastMobile: Story = {
   },
   decorators: CityWithForecastMobile.decorators,
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('29 Nov')).toBeVisible();
-    await expect(canvas.getByText('30')).toBeVisible();
+    await expect(canvas.getByText('29/11')).toBeVisible();
+    await expect(canvas.getByText('6/12')).toBeVisible();
   },
 };

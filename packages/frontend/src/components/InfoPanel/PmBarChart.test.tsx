@@ -24,8 +24,9 @@ describe('PmBarChart on the server', () => {
   it('renders the day labels and the y-axis in the HTML', () => {
     const html = render();
 
-    expect(html).toContain('1 Nov');
-    expect(html).toContain('3 Nov');
+    expect(html).toContain('>Sun<'); // 1 Nov 2026
+    expect(html).toContain('>1/11<');
+    expect(html).toContain('>3/11<');
     expect(html).toContain('>30<'); // niceMax of 26
     expect(html).not.toContain('µg/m³'); // the tooltip only exists after a pointer touches a bar
   });
@@ -55,8 +56,8 @@ describe('PmBarChart on the server', () => {
   });
 
   it('is 72 px tall by default and takes its height from barHeight', () => {
-    expect(render()).toContain('height:92px'); // 72 + the day labels
-    expect(render(140)).toContain('height:160px');
+    expect(render()).toContain('height:104px'); // 72 + the day labels
+    expect(render(140)).toContain('height:172px');
   });
 
   describe('the city page week, with today and the forecast', () => {
