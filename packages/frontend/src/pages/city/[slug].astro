@@ -113,7 +113,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
                     <span class="font-mono text-sm text-zinc-400">µg/m³</span>
                   </p>
                   <div class="flex flex-wrap items-center gap-2">
-                    <PcdBadge value={page.pm25} t={t} />
+                    <PcdBadge value={page.pm25} bandIndex={page.band ?? undefined} t={t} />
                     {page.whoMultiple !== null && (
                       <span class="text-xs text-zinc-400">
                         {t('city.whoMultiple', { multiple: page.whoMultiple })}

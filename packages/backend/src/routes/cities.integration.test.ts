@@ -390,6 +390,7 @@ describe('GET /api/v1/cities against a real database', () => {
         stationCount: 4,
         hours: 24,
         stationWeight: 0.67,
+        band: 3,
       });
       // levelNow instead when the test runs in the 2 h after Bangkok midnight, when DATE's last blends
       // are recent enough to be the hourly value

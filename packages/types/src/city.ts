@@ -42,6 +42,11 @@ export interface CityTrendDay {
   hours?: number;
   /** The stations' mean share of the day's blends, 0 to 1; absent on a day without a figure */
   stationWeight?: number;
+  /**
+   * PCD band index, after the safety rule (it can be worse than the band of pm25); absent on a day
+   * without a figure
+   */
+  band?: number;
 }
 
 import type { BaselineCategory } from './baseline';
@@ -151,6 +156,8 @@ export interface CityPage extends CityListItem {
    * stored; otherwise null
    */
   pm25: number | null;
+  /** PCD band index of pm25, after the safety rule; null with pm25; absent before JOO-148 */
+  band?: number | null;
   /** Where pm25 comes from; absent on pages built before it existed, which were all 'stations' */
   pm25Source?: CityPm25Source;
   /** As CityTrendDay.stationCount for the same day */

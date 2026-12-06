@@ -4,7 +4,7 @@ import { whoMultiple } from './cityAggregate.js';
 
 type SummaryInput = Pick<
   CityPage,
-  'name' | 'date' | 'pm25' | 'stationCount' | 'whoMultiple' | 'drivers' | 'now'
+  'name' | 'date' | 'pm25' | 'band' | 'stationCount' | 'whoMultiple' | 'drivers' | 'now'
 >;
 
 function sentence(key: CitySentenceKey, params: CitySentence['params']): CitySentence {
@@ -63,6 +63,7 @@ function levelSentence(page: SummaryInput): CitySentence | null {
     city: page.name,
     date: page.date,
     pm25: page.pm25,
+    ...(typeof page.band === 'number' ? { band: page.band } : {}),
     count: page.stationCount,
     multiple: page.whoMultiple,
   });

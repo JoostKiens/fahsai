@@ -4,7 +4,7 @@ import { citySummary } from './citySummary.js';
 
 type Input = Pick<
   CityPage,
-  'name' | 'date' | 'pm25' | 'stationCount' | 'whoMultiple' | 'drivers' | 'now'
+  'name' | 'date' | 'pm25' | 'band' | 'stationCount' | 'whoMultiple' | 'drivers' | 'now'
 >;
 
 const NOW: CityNow = {
@@ -74,6 +74,10 @@ describe('citySummary', () => {
   it('dates the drivers with the newest complete day, which they are for', () => {
     const sentences = citySummary(page({ now: NOW })).slice(1);
     expect(sentences.map((s) => s.params.date)).toEqual(['2026-11-03', '2026-11-03']);
+  });
+
+  it('gives the day level the band the safety rule set, so it matches the hero', () => {
+    expect(citySummary(page({ band: 3 }))[0].params.band).toBe(3);
   });
 
   it('says only the level when there are no drivers', () => {

@@ -207,6 +207,7 @@ describe('cityDaysFromHours', () => {
       stationCount: 3,
       hours: 24,
       stationWeight: 0.6,
+      band: 2,
     });
   });
 
@@ -228,9 +229,12 @@ describe('cityDaysFromHours', () => {
     expect(days.get('2026-11-27')?.pm25).toBe(30);
   });
 
-  it("shows the stations' median on a day the safety rule raises", () => {
+  it('keeps the blend on a day the safety rule raises, and raises only the band', () => {
     // blend mean 30 is Moderate; station median mean 60 is Unhealthy
-    expect(cityDaysFromHours(fullDay(30, 60)).get('2026-11-27')?.pm25).toBe(60);
+    expect(cityDaysFromHours(fullDay(30, 60)).get('2026-11-27')).toMatchObject({
+      pm25: 30,
+      band: 3,
+    });
   });
 
   it('takes the most stations any hour of the day had', () => {

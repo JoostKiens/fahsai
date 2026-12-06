@@ -6,7 +6,7 @@ import type {
   CityPage,
   CityStationHour,
 } from '@thailand-aq/types';
-import { MS_PER_DAY, pcdBandIndex } from '@thailand-aq/consts';
+import { MS_PER_DAY } from '@thailand-aq/consts';
 import { cacheGet, cacheSet } from '../cache/safe.js';
 import { logger } from './logger.js';
 import { supabase } from '../db/client.js';
@@ -137,8 +137,7 @@ export async function cityHeadlineFigures(
       if (result.status === 'fulfilled' && result.value !== null) {
         return [city.slug, { pm25: result.value.pm25, band: result.value.band }];
       }
-      const pm25 = dayFigures.figures.get(city.slug) ?? null;
-      return [city.slug, { pm25, band: pm25 === null ? null : pcdBandIndex(pm25) }];
+      return [city.slug, dayFigures.figures.get(city.slug) ?? { pm25: null, band: null }];
     }),
   );
   const isEveryNowRead = results.every((result) => result.status === 'fulfilled');
@@ -149,11 +148,14 @@ export async function cityHeadlineFigures(
 async function readDayFigures(
   cities: readonly CityDef[],
   date: string,
-): Promise<{ figures: Map<string, number | null>; complete: boolean }> {
+): Promise<{ figures: Map<string, CityHeadlineFigure>; complete: boolean }> {
   if (cities.length === 0) return { figures: new Map(), complete: true };
   try {
     const { figures, complete } = await cityDayFigures(cities, date);
-    return { figures: new Map(figures.map((city) => [city.slug, city.pm25])), complete };
+    return {
+      figures: new Map(figures.map(({ slug, pm25, band }) => [slug, { pm25, band: band ?? null }])),
+      complete,
+    };
   } catch (err) {
     logger.warn({ err }, 'city figures: no day figures');
     return { figures: new Map(), complete: false };
@@ -176,6 +178,7 @@ async function cityDayFigures(
       slug: candidate.slug,
       name: candidate.name,
       pm25: hourlyByCity[i].days.get(date)?.pm25 ?? null,
+      band: hourlyByCity[i].days.get(date)?.band ?? null,
     })),
     complete: hourlyByCity.every((hourly) => hourly.complete),
   };
@@ -339,6 +342,7 @@ export async function buildCityPage(
       name: city.name,
       date,
       pm25,
+      band: blendDay?.band ?? null,
       // shortcut: always 'blend', so a frontend from before JOO-148 keeps the blend copy; drop it
       // once that frontend is gone
       pm25Source: 'blend' as const,
@@ -358,6 +362,7 @@ export async function buildCityPage(
       radiusKm: city.radiusKm,
       date,
       pm25: headline.pm25,
+      band: headline.band,
       pm25Source: headline.pm25Source,
       stationCount: headline.stationCount,
       stations: day.stations,

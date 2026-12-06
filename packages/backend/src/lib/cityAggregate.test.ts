@@ -90,7 +90,7 @@ describe('cityDay', () => {
 });
 
 describe('blendTrend', () => {
-  const blendDay = { pm25: 40.5, stationCount: 4, hours: 24, stationWeight: 0.67 };
+  const blendDay = { pm25: 40.5, stationCount: 4, hours: 24, stationWeight: 0.67, band: 3 };
 
   it('gives one entry per date, oldest first, from the blend days', () => {
     const days = new Map([['2026-11-03', blendDay]]);

@@ -56,6 +56,12 @@ const CityTrendDaySchema = Type.Object({
         'The stations’ mean share of the day’s blends, 0 to 1 (the rest is CAMS); absent without a figure.',
     }),
   ),
+  band: Type.Optional(
+    Type.Integer({
+      description:
+        'PCD band index after the safety rule (never better than the stations’ median); absent without a figure.',
+    }),
+  ),
 });
 
 const CityDriversSchema = Type.Object({
@@ -169,6 +175,11 @@ export const CityPageSchema = Type.Object({
     description:
       'The day’s figure, as in the trend: the mean of the hourly blends, to one decimal (µg/m³); null when they do not cover the day.',
   }),
+  band: Type.Optional(
+    Type.Union([Type.Integer(), Type.Null()], {
+      description: 'PCD band index of pm25, after the safety rule; null with pm25.',
+    }),
+  ),
   pm25Source: Type.Optional(
     Type.Union([Type.Literal('blend'), Type.Literal('stations')], {
       description: 'Where pm25 comes from: always the hourly blends (blend).',
