@@ -150,7 +150,7 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
             </section>
           )}
 
-          <KeyTiles tiles={keyTiles(page)} t={t} />
+          <KeyTiles tiles={keyTiles(page)} day={dayLabelHtml(page.date, t)} t={t} />
 
           <section class="flex flex-wrap items-start gap-4">
             <div class={`${cardClass} flex flex-[1_1_420px] flex-col gap-3`}>

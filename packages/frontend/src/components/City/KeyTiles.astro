@@ -5,10 +5,12 @@ import type { KeyTile } from '@/lib/cityPage';
 
 interface Props {
   tiles: KeyTile[];
+  /** The day the figures are for, as HTML: "yesterday (5 Dec)" or "on 4 Dec" */
+  day: string;
   t: i18n['t'];
 }
 
-const { tiles, t } = Astro.props;
+const { tiles, day, t } = Astro.props;
 const tileClass =
   'rounded-lg border border-zinc-700/60 bg-zinc-900 px-4 py-3.5 flex flex-col gap-1';
 const labelClass = 'text-xs text-zinc-300';
@@ -22,14 +24,14 @@ const sourceClass = 'text-[11px] text-zinc-500';
       <div class={tileClass}>
         {tile.kind === 'fires' && (
           <>
-            <p class={labelClass}>{t('city.tile.fires')}</p>
+            <p class={labelClass} set:html={t('city.tile.fires', { day })} />
             <p class={valueClass}>{tile.count}</p>
             <p class={sourceClass}>{t('city.tile.firesSource')}</p>
           </>
         )}
         {tile.kind === 'wind' && (
           <>
-            <p class={labelClass}>{t('city.tile.wind')}</p>
+            <p class={labelClass} set:html={t('city.tile.wind', { day })} />
             <p class={`${valueClass} flex items-center gap-2`}>
               {tile.deg !== null && (
                 <span class="inline-flex">
