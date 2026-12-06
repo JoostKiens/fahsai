@@ -1,11 +1,11 @@
 import type { CityNow, CityPage, CitySentence, CityStationDay } from '@thailand-aq/types';
-import { WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
+import { MS_PER_DAY, WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
 import type { i18n } from 'i18next';
 import { SITE } from '@/lib/site';
 import { fetchApi, type FetchOptions } from '@/lib/serverFetch';
 import type { PmBarDay } from '@/components/InfoPanel/PmBarChart';
 import { compassToDeg } from '@/components/InfoPanel/utils.ambient';
-import { pm25ToPcdBand } from '@/utils/pcdBands';
+import { PCD_BANDS, pm25ToPcdBand } from '@/utils/pcdBands';
 import { dateLocale } from '@/utils/locale';
 
 export type CityPageResult =
@@ -209,6 +209,20 @@ export function timeHtml(isoDate: string): string {
   return `<time datetime="${escapeHtml(isoDate)}">${escapeHtml(formatDay(isoDate))}</time>`;
 }
 
+/**
+ * A past day as the page says it: "yesterday (5 Dec)" when it is yesterday in Bangkok, otherwise
+ * "on 5 Dec", with the day in a <time> element. The date stays next to "yesterday": ISR serves a
+ * page for up to an hour, so a page built before midnight still names the right day.
+ */
+export function dayLabelHtml(isoDate: string, t: i18n['t'], now = new Date()): string {
+  const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - MS_PER_DAY)
+    .toISOString()
+    .slice(0, 10);
+  const key = isoDate === yesterday ? 'city.dayYesterday' : 'city.dayOn';
+  return t(key, { date: timeHtml(isoDate) });
+}
+
 export interface ListedStation {
   id: string;
   name: string;
@@ -330,10 +344,12 @@ export function keyTiles(page: CityPage): KeyTile[] {
 }
 
 /**
- * The page's summary sentences as HTML, for `set:html`: the day goes in a <time> element and the
- * level sentence gets the AQI category. Every value the API sent is escaped.
+ * The page's summary sentences as HTML, for `set:html`: a dated sentence gets its day as a <time>
+ * element (`date`) and as "yesterday (5 Dec)" or "on 5 Dec" (`day`), and the level sentence gets
+ * the PCD category: the band the API sent, else the band of the figure. Every value the API sent
+ * is escaped.
  */
-export function summaryHtml(page: CityPage, t: i18n['t']): string[] {
+export function summaryHtml(page: CityPage, t: i18n['t'], now = new Date()): string[] {
   return page.summary.flatMap(({ key, params }: CitySentence) => {
     if (!PLAIN_KEY.test(key)) return [];
 
@@ -343,10 +359,15 @@ export function summaryHtml(page: CityPage, t: i18n['t']): string[] {
     }
     if (typeof params.date === 'string') {
       values.date = timeHtml(params.date);
+      values.day = dayLabelHtml(params.date, t, now);
     }
-    const isLevel = key === 'city.summary.levelBlend';
+    const isLevel = key === 'city.summary.levelNow' || key === 'city.summary.levelBlend';
     if (isLevel && typeof params.pm25 === 'number') {
-      values.category = t(pm25ToPcdBand(params.pm25).key as never);
+      // the API's band can be raised above the figure's own (the safety rule), as the hero shows it
+      const band =
+        (typeof params.band === 'number' ? PCD_BANDS[params.band] : undefined) ??
+        pm25ToPcdBand(params.pm25);
+      values.category = t(band.key as never);
       values.pm25 = Math.round(params.pm25); // shown whole, banded from the decimal
     }
     return [t(key as never, values)];

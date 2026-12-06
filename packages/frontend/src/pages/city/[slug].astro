@@ -18,6 +18,7 @@ import {
   cityJsonLd,
   cityMapLink,
   cityMeta,
+  dayLabelHtml,
   fetchCityPage,
   formatHour,
   keyTiles,
@@ -60,7 +61,8 @@ const meta = page
       canonical: Astro.url.href,
       noindex: true,
     };
-const hasReading = page !== null && page.pm25 !== null;
+// the hourly value alone is enough: the newest complete day can lack a blend figure
+const hasReading = page !== null && (page.now !== null || page.pm25 !== null);
 const copyGroup = page ? cityCopyGroup(page.slug) : null;
 const cardClass = 'min-w-0 rounded-lg border border-zinc-700/60 bg-zinc-900 p-4';
 const headingClass = 'text-sm font-semibold text-zinc-100';
@@ -93,15 +95,18 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
     {page && !hasReading && <p>{t('city.noData', { name: page.name, date: page.date })}</p>}
 
     {
-      page && page.pm25 !== null && (
+      page && hasReading && (
         <>
           <section class="flex flex-wrap gap-4">
             <div class={`${cardClass} flex flex-[1_1_280px] flex-col gap-3`}>
               {page.now ? (
                 <NowValue now={page.now} lang={lang} t={t} />
-              ) : (
+              ) : page.pm25 !== null && (
                 <>
-                  <p class="text-xs text-zinc-300">{t('city.valueLabel')}</p>
+                  <p
+                    class="text-xs text-zinc-300"
+                    set:html={t('city.valueLabel', { day: dayLabelHtml(page.date, t) })}
+                  />
                   <p class="flex items-baseline gap-2">
                     <span class="font-mono text-[56px] font-medium leading-none text-zinc-100">
                       {Math.round(page.pm25)}

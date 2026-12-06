@@ -285,6 +285,7 @@ export async function buildCityPage(
       stationCount: blendDay?.stationCount ?? 0,
       whoMultiple: whoMultiple(pm25),
       drivers,
+      now: hourly.now,
     };
 
     const page: CityPage = {

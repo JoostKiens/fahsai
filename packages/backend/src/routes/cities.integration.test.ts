@@ -391,7 +391,9 @@ describe('GET /api/v1/cities against a real database', () => {
         hours: 24,
         stationWeight: 0.67,
       });
-      expect(page.summary[0].key).toBe('city.summary.levelBlend');
+      // levelNow instead when the test runs in the 2 h after Bangkok midnight, when DATE's last blends
+      // are recent enough to be the hourly value
+      expect(['city.summary.levelBlend', 'city.summary.levelNow']).toContain(page.summary[0].key);
       expect(page.nearby[0]).toEqual({ slug: 'lamphun', name: 'Lamphun', pm25: 60 });
     });
 
@@ -626,8 +628,8 @@ describe('GET /api/v1/cities against a real database', () => {
         CHIANG_MAI.lng,
         DATE,
       );
-      expect(page.summary.map((sentence) => sentence.key)).toEqual([
-        'city.summary.levelBlend',
+      // after the level sentence (levelBlend, or levelNow just after Bangkok midnight)
+      expect(page.summary.slice(1).map((sentence) => sentence.key)).toEqual([
         'city.summary.fires',
         'city.summary.wind',
       ]);

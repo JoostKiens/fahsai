@@ -1,8 +1,25 @@
 import { describe, it, expect } from 'vitest';
-import type { CityDrivers, CityPage } from '@thailand-aq/types';
+import type { CityDrivers, CityNow, CityPage } from '@thailand-aq/types';
 import { citySummary } from './citySummary.js';
 
-type Input = Pick<CityPage, 'name' | 'date' | 'pm25' | 'stationCount' | 'whoMultiple' | 'drivers'>;
+type Input = Pick<
+  CityPage,
+  'name' | 'date' | 'pm25' | 'stationCount' | 'whoMultiple' | 'drivers' | 'now'
+>;
+
+const NOW: CityNow = {
+  pm25: 30.04,
+  band: 3,
+  isBandRaised: true,
+  hours: 24,
+  latest: {
+    validAt: '2026-11-04T08:00:00.000Z',
+    pm25: 31,
+    stationCount: 3,
+    stationWeight: 0.6,
+    camsPm25: 20,
+  },
+};
 
 const DRIVERS: CityDrivers = {
   originInDataArea: true,
@@ -21,6 +38,7 @@ const page = (overrides: Partial<Input> = {}): Input => ({
   stationCount: 3,
   whoMultiple: 1.8,
   drivers: DRIVERS,
+  now: null,
   ...overrides,
 });
 
@@ -40,6 +58,24 @@ describe('citySummary', () => {
     });
   });
 
+  it('gives the level now, with the band the hero shows, when there is an hourly value', () => {
+    expect(citySummary(page({ now: NOW }))[0]).toEqual({
+      key: 'city.summary.levelNow',
+      params: { city: 'Chiang Mai', pm25: 30, band: 3, multiple: 2 },
+    });
+  });
+
+  it('gives the level now even when the newest complete day has no figure', () => {
+    expect(keys(page({ now: NOW, pm25: null, whoMultiple: null }))[0]).toBe(
+      'city.summary.levelNow',
+    );
+  });
+
+  it('dates the drivers with the newest complete day, which they are for', () => {
+    const sentences = citySummary(page({ now: NOW })).slice(1);
+    expect(sentences.map((s) => s.params.date)).toEqual(['2026-11-03', '2026-11-03']);
+  });
+
   it('says only the level when there are no drivers', () => {
     expect(keys(page({ drivers: null }))).toEqual(['city.summary.levelBlend']);
   });
@@ -47,7 +83,7 @@ describe('citySummary', () => {
   it('reports the fires detected along the air’s path, as a count', () => {
     expect(citySummary(page())).toContainEqual({
       key: 'city.summary.fires',
-      params: { count: 34 },
+      params: { date: '2026-11-03', count: 34 },
     });
   });
 
@@ -74,7 +110,7 @@ describe('citySummary', () => {
   it('reports the wind with the compass point and the speed in whole km/h', () => {
     expect(citySummary(page())).toContainEqual({
       key: 'city.summary.wind',
-      params: { from: 'NNE', speed: 12 },
+      params: { date: '2026-11-03', from: 'NNE', speed: 12 },
     });
   });
 
@@ -90,11 +126,21 @@ describe('citySummary', () => {
 });
 
 describe('citySummary stays neutral', () => {
-  const ALLOWED_PARAMS = new Set(['city', 'date', 'pm25', 'count', 'multiple', 'from', 'speed']);
+  const ALLOWED_PARAMS = new Set([
+    'city',
+    'date',
+    'pm25',
+    'band',
+    'count',
+    'multiple',
+    'from',
+    'speed',
+  ]);
 
   const cases: Input[] = [
     page(),
     page({ drivers: null }),
+    page({ now: NOW }),
     withDrivers({ originInDataArea: false, upwindFireCount: null }),
     withDrivers({ originInDataArea: false, upwindFireCount: 12 }),
     withDrivers({ originInDataArea: null, upwindFireCount: 12 }),

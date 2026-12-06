@@ -3,6 +3,7 @@
  * numbers; the frontend owns the words (locales/en.json and th.json must have every key).
  */
 export const CITY_SENTENCE_KEYS = [
+  'city.summary.levelNow',
   'city.summary.levelBlend',
   'city.summary.fires',
   'city.summary.noFires',

@@ -8,6 +8,7 @@ import {
   keyTiles,
   timeHtml,
   cityMeta,
+  dayLabelHtml,
   fetchCityPage,
   formatDay,
   forecastDayLabel,
@@ -247,6 +248,23 @@ describe('summaryHtml', () => {
     expect(html).toContain('category=pcd.excellent');
   });
 
+  it('gives a dated sentence its day as "yesterday" or "on", from the Bangkok date', () => {
+    const page = { ...PAGE, summary: [sentence('city.summary.wind', { date: '2026-11-03' })] };
+    // 4 Nov, 01:00 in Bangkok
+    const [html] = summaryHtml(page, t, new Date('2026-11-03T18:00:00Z'));
+
+    expect(html).toContain('day=city.dayYesterday|date=<time');
+  });
+
+  it('takes the band the API sent, which the safety rule can raise above the figure’s own', () => {
+    const page = {
+      ...PAGE,
+      summary: [sentence('city.summary.levelNow', { pm25: 20, band: 3 })],
+    };
+
+    expect(summaryHtml(page, t)[0]).toContain('category=pcd.unhealthy');
+  });
+
   it('shows the figure whole but bands it from the decimal', () => {
     const page = {
       ...PAGE,
@@ -443,5 +461,22 @@ describe('the hourly value', () => {
       { id: 'b', name: 'Far', pm25: 60, distanceKm: 11.1 },
       { id: 'a', name: 'Near', pm25: 20, distanceKm: 0 },
     ]);
+  });
+});
+
+describe('dayLabelHtml', () => {
+  const { t } = createI18n('en');
+
+  it('says "yesterday" with the date when the day is yesterday in Bangkok', () => {
+    // 4 Nov, 01:00 in Bangkok, still 3 Nov in UTC
+    expect(dayLabelHtml('2026-11-03', t, new Date('2026-11-03T18:00:00Z'))).toBe(
+      'yesterday (<time datetime="2026-11-03">3 Nov 2026</time>)',
+    );
+  });
+
+  it('gives the date alone for an older day', () => {
+    expect(dayLabelHtml('2026-11-02', t, new Date('2026-11-03T18:00:00Z'))).toBe(
+      'on <time datetime="2026-11-02">2 Nov 2026</time>',
+    );
   });
 });
