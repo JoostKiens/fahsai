@@ -462,7 +462,7 @@ GET /api/v1/cities/:slug
   path stayed inside the data area, else a note that it began outside) and the wind. Params are
   numbers, the city, the date and a compass point; never a place. 404 not_found for an unknown
   slug, 404 no_data when no day is complete.
-  Redis key city:v6:{slug}:{date}:{UTC hour}:b{newest blend hour}, TTL 1 h (a station that reports late shows up within the hour), or
+  Redis key city:v7:{slug}:{date}:{UTC hour}:b{newest blend hour}, TTL 1 h (a station that reports late shows up within the hour), or
   60 s when part of the page could not be read (the context failed or took over 6 s, the CAMS value
   failed, the fire data was not read, the hourly value could not be read, or a nearby city's figure
   could not be read), so one blip does not stay for the hour. Requests for the

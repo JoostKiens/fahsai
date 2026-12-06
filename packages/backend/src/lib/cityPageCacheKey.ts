@@ -12,5 +12,5 @@ export function cityPageCacheKey(
 ): string {
   const blendHour =
     newestBlend === null ? 'none' : new Date(newestBlend).toISOString().slice(0, 13);
-  return `city:v6:${slug}:${date}:${now.toISOString().slice(0, 13)}:b${blendHour}`;
+  return `city:v7:${slug}:${date}:${now.toISOString().slice(0, 13)}:b${blendHour}`;
 }
