@@ -43,7 +43,6 @@ describe('refreshCityPages', () => {
     await refreshCityPages({ slugs: ['bangkok'], bypassToken: TOKEN, fetchFn });
 
     expect(fetchFn.mock.calls.map(([url]) => url)).toEqual([
-      'https://api-server-service-production.up.railway.app/api/v1/cities',
       'https://api-server-service-production.up.railway.app/api/v1/cities/bangkok',
       'https://fahsai.fyi/city/bangkok',
       'https://api-server-service-production.up.railway.app/api/v1/cities',
@@ -52,9 +51,8 @@ describe('refreshCityPages', () => {
   });
 
   it('still revalidates when the API build fails', async () => {
-    // the list's API build, then bangkok's (fails), its revalidation, then the list again
+    // bangkok's API build (fails), its revalidation, then the list's build and revalidation
     const fetchFn = fetchWith([
-      new Response(null),
       new Error('timeout'),
       new Response(null),
       new Response(null),
@@ -67,9 +65,8 @@ describe('refreshCityPages', () => {
   });
 
   it('counts a failed page and goes on with the others', async () => {
-    // the list's API build; then each city and the list: the API build, then the revalidation
+    // each city, then the list: the API build, then the revalidation
     const fetchFn = fetchWith([
-      new Response(null),
       new Response(null),
       new Error('network down'),
       new Response(null),
@@ -87,7 +84,6 @@ describe('refreshCityPages', () => {
 
   it('counts a failed list of cities', async () => {
     const fetchFn = fetchWith([
-      new Response(null),
       new Response(null),
       new Response(null),
       new Response(null),

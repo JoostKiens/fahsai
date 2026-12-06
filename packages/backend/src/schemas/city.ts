@@ -18,7 +18,7 @@ const CityIndexItemSchema = Type.Object({
   }),
   band: Type.Union([Type.Integer({ minimum: 0, maximum: 4 }), Type.Null()], {
     description:
-      'Thai PCD band of pm25, 0 = Excellent to 4 = Very unhealthy, as the page shows it (never better than the stations’ median); null with pm25.',
+      'Thai PCD band of pm25, 0 = Excellent to 4 = Very unhealthy, as the page shows it: for the hourly value, never better than the stations’ median; for the day figure, its own band. Null with pm25.',
   }),
 });
 

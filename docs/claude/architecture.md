@@ -222,8 +222,7 @@ station-readings-hourly — hourly  (45 * * * *)  latest hourly PM2.5 of every f
                                                 GETs the API's /cities/{slug} (a cold build), then
                                                 asks Vercel to rebuild /city/{slug} (HEAD with
                                                 x-prerender-revalidate: ISR_BYPASS_TOKEN; skipped
-                                                when unset). /cities is built first (every city
-                                                page reads it) and /city revalidated last.
+                                                when unset); then the same for /cities and /city.
                                                 A failed refresh is logged only. The API's page and
                                                 list cache keys hold the newest blend hour, so the
                                                 rebuild never gets a pre-blend page.
@@ -426,7 +425,9 @@ GET /api/v1/cities
   read (it then falls back as its page does, or gets null) or when there is no complete day; that
   list is cached 60 s and sent with no-store, a complete one is cached for the hour
   (key cities:v1:<date>:<UTC hour>:b<newest blend hour>) with Cache-Control max-age=300. The /city
-  page renders from this one request; search and the sitemap read only slug, name and country.
+  page renders from this one request. ?figures=false answers { data: [{ slug, name, country }] }
+  from data/cities.ts with no database read: search on the city pages and the sitemap use it, so
+  a cold list build (the key changes every UTC hour) never holds them up.
 
 GET /api/v1/cities/:slug
   A city's air quality for the newest complete Bangkok day (lib/latestDate.ts, the same as

@@ -99,10 +99,15 @@ describe('GET /api/v1/cities against a real database', () => {
   describe('/cities', () => {
     const thisHour = () => Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
     // 24 hourly blends up to this hour, so the city has an hourly value
-    const lastDayOfBlends = (citySlug: string, pm25: number, stationMedian = pm25) =>
+    const lastDayOfBlends = (
+      citySlug: string,
+      pm25: number,
+      stationMedian = pm25,
+      until = thisHour(),
+    ) =>
       Array.from({ length: 24 }, (_, hoursAgo) => ({
         city_slug: citySlug,
-        valid_at: new Date(thisHour() - hoursAgo * HOUR_MS).toISOString(),
+        valid_at: new Date(until - hoursAgo * HOUR_MS).toISOString(),
         pm25,
         station_median: stationMedian,
         station_count: 2,
@@ -125,6 +130,21 @@ describe('GET /api/v1/cities against a real database', () => {
         'lamphun',
       ]);
       expect(data[1]).toMatchObject({ slug: 'chiang-mai', name: 'Chiang Mai', country: 'TH' });
+    });
+
+    it('with figures=false, gives the names only without reading the database', async () => {
+      const res = await get('/api/v1/cities?figures=false');
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['cache-control']).toBe('public, max-age=300');
+      expect(res.json<CityIndex>().data[1]).toEqual({
+        slug: 'chiang-mai',
+        name: 'Chiang Mai',
+        country: 'TH',
+      });
+      expect(res.json<CityIndex>()).not.toHaveProperty('complete');
+      expect(getLatestCompleteDate).not.toHaveBeenCalled();
+      expect(fetchCityNow).not.toHaveBeenCalled();
     });
 
     it('gives each city the figure and band its page headlines', async () => {
@@ -162,11 +182,13 @@ describe('GET /api/v1/cities against a real database', () => {
     });
 
     it('caches the list for the hour under a key with the newest blend hour', async () => {
-      await seed('city_pm25_hourly', lastDayOfBlends('chiang-mai', 20));
+      // one hour for the seed and the expected key, so a run across the hour still passes
+      const hour = thisHour();
+      await seed('city_pm25_hourly', lastDayOfBlends('chiang-mai', 20, 20, hour));
 
       await get('/api/v1/cities');
 
-      const blendHour = new Date(thisHour()).toISOString().slice(0, 13);
+      const blendHour = new Date(hour).toISOString().slice(0, 13);
       expect(redisSet).toHaveBeenCalledWith(
         expect.stringMatching(
           new RegExp(`^cities:v1:${DATE}:\\d{4}-\\d{2}-\\d{2}T\\d{2}:b${blendHour}$`),
@@ -227,6 +249,8 @@ describe('GET /api/v1/cities against a real database', () => {
 
     it('still lists the cities, without figures and not to be held, when no day has complete data', async () => {
       getLatestCompleteDate.mockResolvedValue(null);
+      // an hourly value does not count either: the city's page answers no_data
+      await seed('city_pm25_hourly', lastDayOfBlends('chiang-mai', 20));
 
       const res = await get('/api/v1/cities');
 

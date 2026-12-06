@@ -31,8 +31,6 @@ export async function refreshCityPages({
 
   const revalidated: string[] = [];
   const failed: string[] = [];
-  // every city page reads the list, with 1.5 s to wait, so the API builds it before them
-  await warmApi('city', '/cities', fetchFn);
   // the cities, then the list of cities, which shows each city's figure
   const pages = [
     ...slugs.map((slug) => ({
@@ -47,7 +45,7 @@ export async function refreshCityPages({
     if (await revalidate(label, pagePath, { bypassToken, fetchFn })) revalidated.push(label);
     else failed.push(label);
   }
-  console.log(`${LOG} revalidated ${revalidated.length}/${pages.length} city pages`);
+  console.log(`${LOG} revalidated ${revalidated.length}/${pages.length} pages (cities and /city)`);
   return { revalidated, failed };
 }
 

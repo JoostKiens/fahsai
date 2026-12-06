@@ -33,6 +33,17 @@ describe('fetchCityList', () => {
     expect(await fetchCityList({ fetchFn })).toEqual(data);
   });
 
+  it('asks for the names only, so it never waits on the figures', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ data: [] })));
+
+    await fetchCityList({ fetchFn });
+
+    expect(fetchFn).toHaveBeenCalledWith(
+      expect.stringMatching(/\/cities\?figures=false$/),
+      expect.anything(),
+    );
+  });
+
   it.each([
     ['a server error', () => Promise.resolve(Response.json({}, { status: 500 }))],
     ['a network failure', () => Promise.reject(new Error('down'))],

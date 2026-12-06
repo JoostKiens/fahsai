@@ -11,7 +11,8 @@ const MAP_ALTERNATES = [
 
 /** The cities that have a page, or null when the API cannot say. Never throws. */
 export async function fetchCityList(options: FetchOptions = {}): Promise<CityListItem[] | null> {
-  const answer = await fetchApi('/cities', options);
+  // the names only: answered at once, without the figures' database reads
+  const answer = await fetchApi('/cities?figures=false', options);
   const data = (answer?.body as { data?: unknown } | null)?.data;
   return answer?.ok && Array.isArray(data) ? (data as CityListItem[]) : null;
 }

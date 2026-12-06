@@ -113,13 +113,11 @@ export async function cityDayFigures(
   if (candidates.length === 0) return { figures: [], complete: true };
   const stationsByCity = await Promise.all(
     candidates.map(async (candidate) => {
-      const hourly = await buildHourlyTrendDays(candidate.slug, [date]);
-      return {
-        candidate,
-        near: await fetchCityStations(candidate),
-        blendDays: hourly.days,
-        isBlendRead: hourly.complete,
-      };
+      const [hourly, near] = await Promise.all([
+        buildHourlyTrendDays(candidate.slug, [date]),
+        fetchCityStations(candidate),
+      ]);
+      return { candidate, near, blendDays: hourly.days, isBlendRead: hourly.complete };
     }),
   );
   const ids = [...new Set(stationsByCity.flatMap(({ near }) => near.map((station) => station.id)))];

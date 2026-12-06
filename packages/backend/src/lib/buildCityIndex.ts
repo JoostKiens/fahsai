@@ -69,6 +69,20 @@ export async function buildCityIndex(): Promise<CityIndex> {
 
 /** `date` undefined: the latest complete date could not be read. */
 async function readCityIndex(now: Date, date: string | null | undefined): Promise<CityIndex> {
+  // no complete day (or not known): every city page answers no_data, so no city has a figure and
+  // the list is not held
+  if (typeof date !== 'string') {
+    const data = CITIES.map(({ slug, name, country }) => ({
+      slug,
+      name,
+      country,
+      pm25: null,
+      band: null,
+    }));
+    return { data, complete: false };
+  }
+  // shortcut: a page whose measured stations or forecast fail to read drops its hourly value and
+  // shows the day figure for a minute; the list keeps the hourly value
   const results = await Promise.allSettled(CITIES.map((city) => fetchCityNow(city.slug, now)));
   results.forEach((result, i) => {
     if (result.status === 'rejected') {
@@ -92,19 +106,15 @@ async function readCityIndex(now: Date, date: string | null | undefined): Promis
     return { slug, name, country, pm25, band: pm25 === null ? null : pcdBandIndex(pm25) };
   });
   const isEveryNowRead = results.every((result) => result.status === 'fulfilled');
-  // no complete day: every city page answers no_data, so the list is not held either
-  const hasCompleteDay = typeof date === 'string';
-  return { data, complete: hasCompleteDay && isEveryNowRead && dayFigures.complete };
+  return { data, complete: isEveryNowRead && dayFigures.complete };
 }
 
 // The day figure, as the page falls back to it, for the cities with no hourly value.
 async function readDayFigures(
   cities: CityDef[],
-  date: string | null | undefined,
+  date: string,
 ): Promise<{ figures: Map<string, number | null>; complete: boolean }> {
-  if (cities.length === 0 || typeof date !== 'string') {
-    return { figures: new Map(), complete: true };
-  }
+  if (cities.length === 0) return { figures: new Map(), complete: true };
   try {
     const { figures, complete } = await cityDayFigures(cities, date);
     return { figures: new Map(figures.map((city) => [city.slug, city.pm25])), complete };
