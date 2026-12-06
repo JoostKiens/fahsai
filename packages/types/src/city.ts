@@ -61,10 +61,13 @@ export interface CityDrivers {
   representativeStationId: string;
 }
 
+/** A nearby city with the figure its own page headlines */
 export interface CityNearby {
   slug: string;
   name: string;
   pm25: number | null;
+  /** PCD band index of pm25, after the safety rule; null with pm25; absent before JOO-148 */
+  band?: number | null;
 }
 
 /** One sentence of a city page's summary: an i18n key and the values to put in it */

@@ -334,9 +334,9 @@ describe('GET /api/v1/cities against a real database', () => {
       expect(page.summary).toEqual([]);
       // every city within 250 km, nearest first; a city without blends has no figure
       expect(page.nearby).toEqual([
-        { slug: 'lamphun', name: 'Lamphun', pm25: null },
-        { slug: 'lampang', name: 'Lampang', pm25: null },
-        { slug: 'chiang-rai', name: 'Chiang Rai', pm25: null },
+        { slug: 'lamphun', name: 'Lamphun', pm25: null, band: null },
+        { slug: 'lampang', name: 'Lampang', pm25: null, band: null },
+        { slug: 'chiang-rai', name: 'Chiang Rai', pm25: null, band: null },
       ]);
     });
 
@@ -394,7 +394,8 @@ describe('GET /api/v1/cities against a real database', () => {
       // levelNow instead when the test runs in the 2 h after Bangkok midnight, when DATE's last blends
       // are recent enough to be the hourly value
       expect(['city.summary.levelBlend', 'city.summary.levelNow']).toContain(page.summary[0].key);
-      expect(page.nearby[0]).toEqual({ slug: 'lamphun', name: 'Lamphun', pm25: 60 });
+      // its blend day, or its hourly value in the 2 h after Bangkok midnight: both read 60
+      expect(page.nearby[0]).toEqual({ slug: 'lamphun', name: 'Lamphun', pm25: 60, band: 3 });
     });
 
     it('caches the page for the day and hour under its own key', async () => {

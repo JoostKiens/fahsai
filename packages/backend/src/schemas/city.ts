@@ -91,7 +91,14 @@ const CityDriversSchema = Type.Object({
 const CityNearbySchema = Type.Object({
   slug: Type.String(),
   name: Type.String(),
-  pm25: NullableNumber,
+  pm25: Type.Union([Type.Number(), Type.Null()], {
+    description: 'The figure the city’s own page headlines: the hourly value, else the day figure.',
+  }),
+  band: Type.Optional(
+    Type.Union([Type.Integer(), Type.Null()], {
+      description: 'PCD band index of pm25, after the safety rule; null with pm25.',
+    }),
+  ),
 });
 
 const CitySentenceSchema = Type.Object({

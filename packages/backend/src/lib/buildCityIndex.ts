@@ -1,13 +1,12 @@
-import { pcdBandIndex } from '@thailand-aq/consts';
 import type { CityIndex, CityIndexItem } from '@thailand-aq/types';
 import { cacheGet, cacheSet } from '../cache/safe.js';
-import { CITIES, type CityDef } from '../data/cities.js';
+import { CITIES } from '../data/cities.js';
 import {
   CITY_CACHE_TTL_SECONDS,
   DEGRADED_CACHE_TTL_SECONDS,
-  cityDayFigures,
+  cityHeadlineFigures,
 } from './buildCityPage.js';
-import { fetchCityNow, fetchNewestBlendHour } from './fetchCityNow.js';
+import { fetchNewestBlendHour } from './fetchCityNow.js';
 import { getLatestCompleteDate } from './latestDate.js';
 import { logger } from './logger.js';
 
@@ -81,45 +80,12 @@ async function readCityIndex(now: Date, date: string | null | undefined): Promis
     }));
     return { data, complete: false };
   }
-  // shortcut: a page whose measured stations or forecast fail to read drops its hourly value and
-  // shows the day figure for a minute; the list keeps the hourly value
-  const results = await Promise.allSettled(CITIES.map((city) => fetchCityNow(city.slug, now)));
-  results.forEach((result, i) => {
-    if (result.status === 'rejected') {
-      logger.warn({ err: result.reason, slug: CITIES[i].slug }, 'city list: no hourly value');
-    }
-  });
-  // as the page: no hourly value, or one that failed to read, falls back to the day figure
-  const withoutNow = CITIES.filter((_, i) => {
-    const result = results[i];
-    return result.status === 'rejected' || result.value === null;
-  });
-  const dayFigures = await readDayFigures(withoutNow, date);
-
-  const data = CITIES.map((city, i): CityIndexItem => {
-    const result = results[i];
-    const { slug, name, country } = city;
-    if (result.status === 'fulfilled' && result.value !== null) {
-      return { slug, name, country, pm25: result.value.pm25, band: result.value.band };
-    }
-    const pm25 = dayFigures.figures.get(slug) ?? null;
-    return { slug, name, country, pm25, band: pm25 === null ? null : pcdBandIndex(pm25) };
-  });
-  const isEveryNowRead = results.every((result) => result.status === 'fulfilled');
-  return { data, complete: isEveryNowRead && dayFigures.complete };
-}
-
-// The day figure, as the page falls back to it, for the cities with no hourly value.
-async function readDayFigures(
-  cities: CityDef[],
-  date: string,
-): Promise<{ figures: Map<string, number | null>; complete: boolean }> {
-  if (cities.length === 0) return { figures: new Map(), complete: true };
-  try {
-    const { figures, complete } = await cityDayFigures(cities, date);
-    return { figures: new Map(figures.map((city) => [city.slug, city.pm25])), complete };
-  } catch (err) {
-    logger.warn({ err }, 'city list: no day figures');
-    return { figures: new Map(), complete: false };
-  }
+  const { figures, complete } = await cityHeadlineFigures(CITIES, now, date);
+  const data = CITIES.map(({ slug, name, country }): CityIndexItem => ({
+    slug,
+    name,
+    country,
+    ...(figures.get(slug) ?? { pm25: null, band: null }),
+  }));
+  return { data, complete };
 }

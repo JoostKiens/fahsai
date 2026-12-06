@@ -6,7 +6,7 @@ import type {
   CityPage,
   CityStationHour,
 } from '@thailand-aq/types';
-import { MS_PER_DAY } from '@thailand-aq/consts';
+import { MS_PER_DAY, pcdBandIndex } from '@thailand-aq/consts';
 import { cacheGet, cacheSet } from '../cache/safe.js';
 import { logger } from './logger.js';
 import { supabase } from '../db/client.js';
@@ -100,12 +100,72 @@ function nearbyCandidates(city: CityDef): CityDef[] {
     .map(({ other }) => other);
 }
 
+export type CityHeadlineFigure = {
+  pm25: number | null;
+  /** PCD band index of pm25, after the safety rule; null with pm25 */
+  band: number | null;
+};
+
+/**
+ * Each city's headline figure, as its page gives it: the hourly value (`now`) when there is one,
+ * otherwise the newest complete day's blend figure. A city whose figure fails to read has none, and
+ * `complete` is false.
+ */
+export async function cityHeadlineFigures(
+  cities: readonly CityDef[],
+  now: Date,
+  date: string,
+): Promise<{ figures: Map<string, CityHeadlineFigure>; complete: boolean }> {
+  // shortcut: a page whose measured stations or forecast fail to read drops its hourly value and
+  // shows the day figure for a minute; this keeps the hourly value
+  const results = await Promise.allSettled(cities.map((city) => fetchCityNow(city.slug, now)));
+  results.forEach((result, i) => {
+    if (result.status === 'rejected') {
+      logger.warn({ err: result.reason, slug: cities[i].slug }, 'city figures: no hourly value');
+    }
+  });
+  // as the page: no hourly value, or one that failed to read, falls back to the day figure
+  const withoutNow = cities.filter((_, i) => {
+    const result = results[i];
+    return result.status === 'rejected' || result.value === null;
+  });
+  const dayFigures = await readDayFigures(withoutNow, date);
+
+  const figures = new Map(
+    cities.map((city, i): [string, CityHeadlineFigure] => {
+      const result = results[i];
+      if (result.status === 'fulfilled' && result.value !== null) {
+        return [city.slug, { pm25: result.value.pm25, band: result.value.band }];
+      }
+      const pm25 = dayFigures.figures.get(city.slug) ?? null;
+      return [city.slug, { pm25, band: pm25 === null ? null : pcdBandIndex(pm25) }];
+    }),
+  );
+  const isEveryNowRead = results.every((result) => result.status === 'fulfilled');
+  return { figures, complete: isEveryNowRead && dayFigures.complete };
+}
+
+// The day figure, as the page falls back to it, for the cities with no hourly value.
+async function readDayFigures(
+  cities: readonly CityDef[],
+  date: string,
+): Promise<{ figures: Map<string, number | null>; complete: boolean }> {
+  if (cities.length === 0) return { figures: new Map(), complete: true };
+  try {
+    const { figures, complete } = await cityDayFigures(cities, date);
+    return { figures: new Map(figures.map((city) => [city.slug, city.pm25])), complete };
+  } catch (err) {
+    logger.warn({ err }, 'city figures: no day figures');
+    return { figures: new Map(), complete: false };
+  }
+}
+
 /**
  * The cities' figures for one day, as each city's own page gives it: the blend day, or null when
  * the hourly blends do not cover it. `complete` is false when a city's blend day could not be read.
  */
-export async function cityDayFigures(
-  candidates: CityDef[],
+async function cityDayFigures(
+  candidates: readonly CityDef[],
   date: string,
 ): Promise<{ figures: CityNearby[]; complete: boolean }> {
   const hourlyByCity = await Promise.all(
@@ -268,7 +328,7 @@ export async function buildCityPage(
     // neither needs the other
     const [{ drivers, complete }, nearby, hourly, hourlyTrend] = await Promise.all([
       buildDrivers(city, day, date, now, driversDeadlineMs),
-      cityDayFigures(nearbyCandidates(city), date),
+      cityHeadlineFigures(nearbyCandidates(city), now, date),
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
       buildHourlyTrendDays(city.slug, dates),
     ]);
@@ -304,7 +364,11 @@ export async function buildCityPage(
       trend: blendTrend(dates, hourlyTrend.days),
       drivers,
       summary: citySummary(headline),
-      nearby: nearby.figures,
+      nearby: nearbyCandidates(city).map(({ slug, name }) => ({
+        slug,
+        name,
+        ...(nearby.figures.get(slug) ?? { pm25: null, band: null }),
+      })),
       whoMultiple: headline.whoMultiple,
       now: hourly.now,
       measured: hourly.measured,

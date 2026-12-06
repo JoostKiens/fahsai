@@ -20,7 +20,9 @@ const { nearby, t } = Astro.props;
           href={`/city/${city.slug}`}
         >
           <span>{city.name}</span>
-          {city.pm25 !== null && <PcdChip value={city.pm25} t={t} />}
+          {city.pm25 !== null && (
+            <PcdChip value={city.pm25} bandIndex={city.band ?? undefined} t={t} />
+          )}
         </a>
       </li>
     ))
