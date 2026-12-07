@@ -10,6 +10,9 @@ import { HeaderIsland } from '@/islands/HeaderIsland';
 import { CityChartIsland } from '@/islands/CityChartIsland';
 import PcdBadge from '@/components/City/PcdBadge.astro';
 import NowValue from '@/components/City/NowValue.astro';
+import AdviceBlock from '@/components/City/AdviceBlock.astro';
+import { pcdBandIndex } from '@thailand-aq/consts';
+import { verdictKey } from '@/lib/healthAdvice';
 import { createI18n } from '@/i18n-instance';
 import { cityCopyGroup } from '@/lib/cityCopy';
 import {
@@ -24,6 +27,7 @@ import {
   listedMeasured,
   listedStations,
   summaryHtml,
+  timeHtml,
   trendDays,
   trendRows,
 } from '@/lib/cityPage';
@@ -63,6 +67,12 @@ const meta = page
 // the hourly value alone is enough: the newest complete day can lack a blend figure
 const hasReading = page !== null && (page.now !== null || page.pm25 !== null);
 const copyGroup = page ? cityCopyGroup(page.slug) : null;
+// the band of the figure the hero shows, which the advice is for
+const heroBand = page?.now
+  ? page.now.band
+  : page && page.pm25 !== null
+    ? (page.band ?? pcdBandIndex(page.pm25))
+    : null;
 const cardClass = 'min-w-0 rounded-lg border border-zinc-700/60 bg-zinc-900 p-4';
 const headingClass = 'text-sm font-semibold text-zinc-100';
 ---
@@ -120,6 +130,9 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
                       </span>
                     )}
                   </div>
+                  {heroBand !== null && (
+                    <p class="text-[15px] font-medium text-zinc-100">{t(verdictKey(heroBand))}</p>
+                  )}
                   <p class="text-[11px] text-zinc-400">{t('pcd.scaleName')}</p>
                 </>
               )}
@@ -141,6 +154,14 @@ const headingClass = 'text-sm font-semibold text-zinc-100';
               </div>
             </div>
           </section>
+
+          {heroBand !== null && (
+            <AdviceBlock
+              band={heroBand}
+              when={page.now ? formatHour(page.now.latest.validAt, lang) : timeHtml(page.date)}
+              t={t}
+            />
+          )}
 
           <KeyTiles tiles={keyTiles(page)} day={dayLabelHtml(page.date, t)} t={t} />
 

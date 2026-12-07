@@ -3,6 +3,7 @@ import type { CityNow } from '@thailand-aq/types';
 import type { i18n } from 'i18next';
 import PcdBadge from './PcdBadge.astro';
 import { formatHour, howWeGotIt, nowWhoMultiple } from '@/lib/cityPage';
+import { verdictKey } from '@/lib/healthAdvice';
 
 interface Props {
   now: CityNow;
@@ -27,6 +28,7 @@ const { latest } = now;
     {t('city.whoMultiple', { multiple: nowWhoMultiple(now) })}
   </span>
 </div>
+<p class="text-[15px] font-medium text-zinc-100">{t(verdictKey(now.band))}</p>
 {now.isBandRaised && <p class="text-xs text-zinc-300">{t('city.nowRaised')}</p>}
 <p class="text-[13px] text-zinc-300">
   {t('city.nowLatest', { time: formatHour(latest.validAt, lang), pm25: Math.round(latest.pm25) })}
