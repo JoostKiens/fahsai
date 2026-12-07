@@ -11,9 +11,19 @@ interface Props {
   canonical: string;
   noindex?: boolean;
   jsonLd?: object[];
+  /** hreflang links to the same page in each language, for a page that has both */
+  alternates?: { hreflang: string; href: string }[];
 }
 
-const { lang, title, description, canonical, noindex = false, jsonLd = [] } = Astro.props;
+const {
+  lang,
+  title,
+  description,
+  canonical,
+  noindex = false,
+  jsonLd = [],
+  alternates = [],
+} = Astro.props;
 ---
 
 <!doctype html>
@@ -28,6 +38,7 @@ const { lang, title, description, canonical, noindex = false, jsonLd = [] } = As
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {alternates.map(({ hreflang, href }) => <link rel="alternate" hreflang={hreflang} href={href} />)}
     {noindex && <meta name="robots" content="noindex" />}
     <meta property="og:type" content="website" />
     <meta property="og:url" content={canonical} />

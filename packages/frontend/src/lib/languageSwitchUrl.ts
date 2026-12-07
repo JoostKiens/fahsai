@@ -2,8 +2,9 @@ import type { Language } from '@/i18n-instance';
 import { searchWithoutLang } from '@/lib/langParam';
 
 const CITY_PAGE = /^\/city(\/[a-z0-9-]+)?\/?$/;
+const GUIDE_PAGE = /^\/(th\/)?haze-guide\/?$/;
 // the only pages a language switch can ask for: what `equivalentPath` can return
-const SWITCH_TARGET = /^\/(th\/|city(\/[a-z0-9-]+)?\/?)$/;
+const SWITCH_TARGET = /^\/(th\/|city(\/[a-z0-9-]+)?\/?|(th\/)?haze-guide)$/;
 
 export function isSwitchTarget(path: string): boolean {
   return SWITCH_TARGET.test(path);
@@ -14,6 +15,7 @@ export function isSwitchTarget(path: string): boolean {
  * the map pages, which the redirect at `/` already handles.
  */
 export function equivalentPath(lang: Language, pathname: string): string | null {
+  if (GUIDE_PAGE.test(pathname)) return lang === 'th' ? '/th/haze-guide' : '/haze-guide';
   if (!CITY_PAGE.test(pathname)) return null;
   // TODO(JOO-101): return `/th${pathname}` once the Thai city pages exist
   return lang === 'th' ? '/th/' : pathname;

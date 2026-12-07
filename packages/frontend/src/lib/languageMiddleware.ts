@@ -27,6 +27,9 @@ export async function languageMiddleware(
 function redirectFor({ request, url, cookies }: Context): Response | null {
   try {
     if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+    // Only `/` is ever redirected. Checking first also keeps the headers unread on the prerendered
+    // pages (the haze guide), which have none at build time.
+    if (url.pathname !== '/') return null;
 
     const redirect = resolveLanguageRedirect({
       url,

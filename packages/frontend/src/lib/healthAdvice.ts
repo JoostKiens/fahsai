@@ -12,13 +12,18 @@ import type en from '@/locales/en.json';
 
 export type AdviceKey = Extract<keyof typeof en, `advice.${string}`>;
 
-export type AdviceSourceId = 'pcd' | 'doh';
+export type AdviceSourceId = 'pcd' | 'doh' | 'epa';
 
 export const ADVICE_SOURCES: Record<AdviceSourceId, { url: string; labelKey: AdviceKey }> = {
   pcd: { url: 'https://air4thai.pcd.go.th/webV3/#/AQIInfo', labelKey: 'advice.source.pcd' },
   doh: {
     url: 'https://hia.anamai.moph.go.th/web-upload/12xb1c83353535e43f224a05e184d8fd75a/m_magazine/35644/2924/file_download/afa9e7cdcb54dd9be0b2cb3d7bb1abfe.pdf',
     labelKey: 'advice.source.doh',
+  },
+  // the haze guide only: masks that do not protect, and none for children under 2
+  epa: {
+    url: 'https://www.epa.gov/wildfires/reduce-your-smoke-exposure',
+    labelKey: 'advice.source.epa',
   },
 };
 

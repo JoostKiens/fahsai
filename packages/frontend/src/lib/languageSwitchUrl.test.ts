@@ -39,6 +39,11 @@ describe('languageSwitchUrl', () => {
       expect(languageSwitchUrl('en', '', '/city')).toBe('/?lang=en&to=%2Fcity');
     });
 
+    it('switches between the two haze guides', () => {
+      expect(languageSwitchUrl('th', '', '/haze-guide')).toBe('/?lang=th&to=%2Fth%2Fhaze-guide');
+      expect(languageSwitchUrl('en', '', '/th/haze-guide')).toBe('/?lang=en&to=%2Fhaze-guide');
+    });
+
     it('does not add a target on the map pages', () => {
       expect(languageSwitchUrl('th', '', '/')).toBe('/?lang=th');
       expect(languageSwitchUrl('en', '', '/th/')).toBe('/?lang=en');

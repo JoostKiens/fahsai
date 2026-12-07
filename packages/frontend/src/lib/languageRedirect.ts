@@ -48,8 +48,8 @@ export function resolveLanguageRedirect({
 }
 
 // The page the language switch asked for (`to`), when it is one a switch can ask for: the Thai home
-// page or a city page. Nothing wider: no query or fragment to clash with the rest of the query,
-// and no path of the API or the build, let alone another site.
+// page, a city page or the haze guide. Nothing wider: no query or fragment to clash with the rest
+// of the query, and no path of the API or the build, let alone another site.
 function sameSitePath(to: string | null): string | null {
   return to !== null && isSwitchTarget(to) ? to : null;
 }
