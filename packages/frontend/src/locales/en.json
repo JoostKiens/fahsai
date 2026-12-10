@@ -140,6 +140,7 @@
   "guide.table.intro": "The PCD scale for the 24-hour average, with the advice each city page shows for that level.",
   "guide.table.level": "Level (24-hour PM2.5, µg/m³)",
   "guide.table.above": "{{min}} and above",
+  "guide.table.scrollLabel": "Advice table, scrolls sideways",
   "guide.faq.heading": "Questions",
   "guide.faq.levels.q": "What do the PCD levels mean?",
   "guide.faq.levels.a": "The Pollution Control Department rates the 24-hour average of PM2.5 in five levels, in µg/m³: {{levels}}. Each city page shows the current level, with the advice for it.",

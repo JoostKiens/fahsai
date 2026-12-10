@@ -61,6 +61,12 @@ describe('isSwitch', () => {
     expect(isSwitch('th', 'en', '/')).toBe(true);
   });
 
+  it('is false for the language a haze guide is already in', () => {
+    expect(isSwitch('th', 'th', '/th/haze-guide')).toBe(false);
+    expect(isSwitch('en', 'en', '/haze-guide')).toBe(false);
+    expect(isSwitch('en', 'th', '/th/haze-guide')).toBe(true);
+  });
+
   it('is true for English on a city page, which records it over a stored Thai preference', () => {
     expect(isSwitch('en', 'en', '/city/chiang-mai')).toBe(true);
   });

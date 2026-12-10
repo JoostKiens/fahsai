@@ -22,12 +22,13 @@ export function equivalentPath(lang: Language, pathname: string): string | null 
 }
 
 /**
- * Whether choosing `lang` does anything. On a map page, choosing the language the page is in does
- * not. A city page is English whatever the stored preference is, so choosing English there still
- * records it: someone with Thai stored can then leave Thai behind.
+ * Whether choosing `lang` does anything. On a map page or the haze guide, which exist in both
+ * languages, choosing the language the page is in does not. A city page is English whatever the
+ * stored preference is, so choosing English there still records it: someone with Thai stored can
+ * then leave Thai behind.
  */
 export function isSwitch(lang: Language, pageLang: Language, pathname: string): boolean {
-  return lang !== pageLang || equivalentPath(lang, pathname) !== null;
+  return lang !== pageLang || CITY_PAGE.test(pathname);
 }
 
 /**
