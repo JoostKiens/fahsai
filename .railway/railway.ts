@@ -159,6 +159,23 @@ export default defineRailway((ctx) => {
     },
   });
 
+  // On the hour the city pages' cache keys roll over to the new UTC hour (cityPageCacheKey.ts);
+  // this builds them and re-renders them on Vercel, so a visitor never waits on a cold build. The
+  // hourly ingest does the same at about :50 for the new blend. At :01, clear of the daily jobs at
+  // :00 that write to the tables the builds read. Needs no database.
+  const refreshCityPagesHourly = service("refresh-city-pages", {
+    source: fahsai,
+    build,
+    start: "pnpm --filter backend run railway:refresh-city-pages",
+    replicas: { "asia-southeast1-eqsg3a": 1 },
+    deploy: { cronSchedule: "1 * * * *", restartPolicyType: "NEVER" },
+    env: {
+      NODE_ENV: ctx.shared.NODE_ENV,
+      ROLLBAR_TOKEN: ctx.shared.ROLLBAR_TOKEN,
+      ISR_BYPASS_TOKEN: ctx.shared.ISR_BYPASS_TOKEN,
+    },
+  });
+
   // After the last ingest touching yesterday's data (baseline, 04:40 UTC). References the shared
   // variables instead of preserve(): a new service has no values to preserve, and an empty env
   // would leave the monitor itself failing silently.
@@ -179,6 +196,6 @@ export default defineRailway((ctx) => {
   });
 
   return project("fahsai", {
-    resources: [ingestFires, ingestStations, ingestStationBaseline, prune, ingestWeatherReadings, ingestStationReadingsPass2, APIServer, ingestWeatherReadingsFallback, ingestStationFirePressure, ingestStationReadingsPass1, ingestStationReadingsHourly, ingestFallbackCams, ingestCams, ingestCityCams, pipelineHealth],
+    resources: [ingestFires, ingestStations, ingestStationBaseline, prune, ingestWeatherReadings, ingestStationReadingsPass2, APIServer, ingestWeatherReadingsFallback, ingestStationFirePressure, ingestStationReadingsPass1, ingestStationReadingsHourly, ingestFallbackCams, ingestCams, ingestCityCams, refreshCityPagesHourly, pipelineHealth],
   });
 });
