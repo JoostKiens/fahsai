@@ -185,8 +185,8 @@ async function cityDayFigures(
 }
 
 // The context is the heaviest part of a page (a peer query over all stations, three wind and three
-// CAMS grids, a fire query), and the page does not depend on it: past CITY_DRIVERS_DEADLINE_MS the
-// page goes without.
+// CAMS grids, a fire query), and the page does not depend on it: CITY_DRIVERS_DEADLINE_MS after the
+// build started, the page goes without.
 // A page that lacks something a failure kept from it is kept for a minute, not the hour.
 export const DEGRADED_CACHE_TTL_SECONDS = 60;
 
@@ -297,6 +297,8 @@ export async function buildCityPage(
   slug: string,
   { driversDeadlineMs = CITY_DRIVERS_DEADLINE_MS }: BuildCityPageOptions = {},
 ): Promise<CityPage | null> {
+  // the drivers deadline counts from here: the reads before the drivers spend the same budget
+  const startedAt = Date.now();
   const city = findCity(slug);
   if (!city) return null;
 
@@ -333,7 +335,7 @@ export async function buildCityPage(
     const day = cityDay(near, means, date);
     // neither needs the other
     const [{ drivers, complete }, nearby, hourly, hourlyTrend, ownDay] = await Promise.all([
-      buildDrivers(city, day, date, now, driversDeadlineMs),
+      buildDrivers(city, day, date, now, Math.max(0, driversDeadlineMs - (Date.now() - startedAt))),
       cityHeadlineFigures(nearbyCandidates(city), now, date),
       buildNow(city, near, now, newestBlend?.excludedStationIds ?? []),
       buildHourlyTrendDays(city.slug, dates, today),

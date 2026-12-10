@@ -91,11 +91,13 @@ describe('fetchCityPage', () => {
     // "not available right now" page instead of the data
     expect(CITY_PAGE_FETCH_TIMEOUT_MS).toBeGreaterThanOrEqual(CITY_DRIVERS_DEADLINE_MS + 1000);
     const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      await fetchCityPage('chiang-mai', { fetchFn: respond(PAGE) });
 
-    await fetchCityPage('chiang-mai', { fetchFn: respond(PAGE) });
-
-    expect(timeout).toHaveBeenCalledWith(CITY_PAGE_FETCH_TIMEOUT_MS);
-    timeout.mockRestore();
+      expect(timeout).toHaveBeenCalledWith(CITY_PAGE_FETCH_TIMEOUT_MS);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it('escapes the slug, so a crafted path cannot reach another API route', async () => {

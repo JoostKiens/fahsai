@@ -24,7 +24,7 @@ export async function fetchCityPage(
   slug: string,
   options: FetchOptions = {},
 ): Promise<CityPageResult> {
-  // longer than the other pages' wait: a cold build of a city page can take most of the drivers deadline
+  // longer than the other pages' wait: a cold build can take the whole drivers deadline
   const answer = await fetchApi(`/cities/${encodeURIComponent(slug)}`, {
     timeoutMs: CITY_PAGE_FETCH_TIMEOUT_MS,
     ...options,

@@ -741,6 +741,25 @@ describe('GET /api/v1/cities against a real database', () => {
         expect(cachedFor()).toEqual([{ ex: 60 }]);
       });
 
+      it('counts the drivers deadline from the start of the build', async () => {
+        await seedChiangMai();
+        computeScientificContext.mockResolvedValue(FULL_CONTEXT);
+        // the reads before the drivers seem to take the whole deadline
+        const startedAt = Date.now();
+        const clock = vi
+          .spyOn(Date, 'now')
+          .mockReturnValueOnce(startedAt)
+          .mockReturnValue(startedAt + 1000);
+
+        try {
+          const page = await buildCityPage('chiang-mai', { driversDeadlineMs: 1000 });
+
+          expect(page).toMatchObject({ drivers: null });
+        } finally {
+          clock.mockRestore();
+        }
+      });
+
       it('caches a complete page for the hour', async () => {
         await seedChiangMai();
         computeScientificContext.mockResolvedValue(FULL_CONTEXT);
