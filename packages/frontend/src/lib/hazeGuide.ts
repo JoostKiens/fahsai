@@ -76,7 +76,7 @@ export function guideFaq(t: i18n['t']): FaqItem[] {
     },
     {
       question: t('guide.faq.windows.q'),
-      answer: t('guide.faq.windows.a', { level: unhealthy }),
+      answer: `${t('guide.faq.windows.a', { level: unhealthy })} ${t('advice.dohScaleNote')}`,
       sources: ['doh'],
     },
     {

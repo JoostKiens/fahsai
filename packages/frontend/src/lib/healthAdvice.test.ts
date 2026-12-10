@@ -53,6 +53,12 @@ describe('adviceForBand', () => {
     });
   });
 
+  it('notes the DoH scale on the windows card when it gives DoH advice', () => {
+    const windows = (band: number) => adviceForBand(band).find(({ id }) => id === 'windows');
+    expect(windows(3)?.note).toBe('advice.dohScaleNote');
+    expect(windows(1)?.note).toBeUndefined();
+  });
+
   it('notes the DoH scale on the children card', () => {
     expect(adviceForBand(3).find(({ id }) => id === 'kids')?.note).toBe('advice.dohScaleNote');
   });

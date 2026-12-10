@@ -126,6 +126,7 @@ const VERDICTS: AdviceKey[] = [
 export function adviceForBand(band: number): AdviceCard[] {
   const b = clampBand(band);
   const mask = MASK[b];
+  const hasWindowsAdvice = WINDOWS[b] !== NONE;
   return [
     { id: 'exercise', titleKey: 'advice.card.exercise', lines: EXERCISE[b], sources: ['pcd'] },
     {
@@ -138,7 +139,9 @@ export function adviceForBand(band: number): AdviceCard[] {
       id: 'windows',
       titleKey: 'advice.card.windows',
       lines: WINDOWS[b],
-      sources: WINDOWS[b] === NONE ? [] : ['doh'],
+      sources: hasWindowsAdvice ? ['doh'] : [],
+      // DoH's orange and red measures, applied by colour to today's bands (ADR 0009)
+      ...(hasWindowsAdvice && { note: 'advice.dohScaleNote' as const }),
     },
     {
       id: 'kids',
