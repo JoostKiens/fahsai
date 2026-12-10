@@ -1,6 +1,6 @@
 // packages/backend/src/utils/firms.test.ts
-import { describe, it, expect } from 'vitest';
-import { parseFirmsCsv } from './firms.js';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { fetchFirms, parseFirmsCsv } from './firms.js';
 
 // Realistic VIIRS NOAA-21 NRT header (confirmed from live API response)
 const HEADER =
@@ -84,5 +84,23 @@ describe('parseFirmsCsv', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0].daynight).toBe('D');
     expect(rows[1].daynight).toBe('N');
+  });
+});
+
+describe('fetchFirms', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('names the connect failure when fetch rejects with an AggregateError cause', async () => {
+    vi.stubEnv('FIRMS_MAP_KEY', 'test-key');
+    // What production saw: happy eyeballs gives an AggregateError with an empty message.
+    const cause = new AggregateError([new Error('connect ETIMEDOUT 198.118.194.34:443')], '');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause })));
+
+    await expect(fetchFirms('2026-12-09')).rejects.toThrow(
+      'FIRMS network error: connect ETIMEDOUT 198.118.194.34:443',
+    );
   });
 });

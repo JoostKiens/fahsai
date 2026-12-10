@@ -7,6 +7,8 @@ export function describeFetchError(err: unknown): string | undefined {
   const cause = err instanceof Error ? err.cause : undefined;
   if (!(cause instanceof Error)) return undefined;
   const inner: unknown[] = cause instanceof AggregateError ? cause.errors : [cause];
+  // an AggregateError with no inner errors has nothing to describe, and '' would beat a ?? fallback
+  if (inner.length === 0) return undefined;
   return inner
     .map((e) => {
       if (!(e instanceof Error)) return String(e);
