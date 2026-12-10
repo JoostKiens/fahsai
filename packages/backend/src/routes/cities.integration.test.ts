@@ -743,7 +743,10 @@ describe('GET /api/v1/cities against a real database', () => {
 
       it('counts the drivers deadline from the start of the build', async () => {
         await seedChiangMai();
-        computeScientificContext.mockResolvedValue(FULL_CONTEXT);
+        // not at once: an already resolved context would win the race against a 0 ms deadline
+        computeScientificContext.mockReturnValue(
+          new Promise((resolve) => setTimeout(() => resolve(FULL_CONTEXT), 50)),
+        );
         // the reads before the drivers seem to take the whole deadline
         const startedAt = Date.now();
         const clock = vi
