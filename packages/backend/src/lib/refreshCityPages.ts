@@ -2,7 +2,8 @@ const LOG = '[refresh-city-pages]';
 const SITE = 'https://fahsai.fyi';
 const API = 'https://api-server-service-production.up.railway.app';
 const REVALIDATE_TIMEOUT_MS = 15_000;
-// Longer than the page's own 4 s wait for the API: a cold build of a big city takes more.
+// Longer than the page's own wait for the API (CITY_PAGE_FETCH_TIMEOUT_MS): a cold build of a big
+// city can take more.
 const WARM_TIMEOUT_MS = 30_000;
 
 /**

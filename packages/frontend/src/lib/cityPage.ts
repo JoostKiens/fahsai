@@ -1,5 +1,10 @@
 import type { CityNow, CityPage, CitySentence, CityStationDay } from '@thailand-aq/types';
-import { CITY_SENTENCE_KEYS, MS_PER_DAY, WHO_PM25_24H_UGM3 } from '@thailand-aq/consts';
+import {
+  CITY_PAGE_FETCH_TIMEOUT_MS,
+  CITY_SENTENCE_KEYS,
+  MS_PER_DAY,
+  WHO_PM25_24H_UGM3,
+} from '@thailand-aq/consts';
 import type { i18n } from 'i18next';
 import { SITE } from '@/lib/site';
 import { fetchApi, type FetchOptions } from '@/lib/serverFetch';
@@ -19,7 +24,11 @@ export async function fetchCityPage(
   slug: string,
   options: FetchOptions = {},
 ): Promise<CityPageResult> {
-  const answer = await fetchApi(`/cities/${encodeURIComponent(slug)}`, options);
+  // longer than the other pages' wait: a cold build can take the whole drivers deadline
+  const answer = await fetchApi(`/cities/${encodeURIComponent(slug)}`, {
+    timeoutMs: CITY_PAGE_FETCH_TIMEOUT_MS,
+    ...options,
+  });
   if (answer?.status === 404) return { status: 'not-found' };
   if (!answer?.ok) return { status: 'unavailable' };
   if (!isCityPage(answer.body)) {
