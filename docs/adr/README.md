@@ -15,6 +15,7 @@ migrations, commit history and measurements. For how the pieces fit together, st
 | [0006](0006-upstash-failures-fail-open.md)                   | Upstash failures fail open                                              | Accepted |
 | [0007](0007-astro-frontend.md)                               | Build the frontend with Astro                                           | Accepted |
 | [0008](0008-cams-from-copernicus-ads.md)                     | Read the CAMS PM2.5 grid from the Copernicus ADS, not Open-Meteo        | Accepted |
+| [0009](0009-doh-advice-by-band-colour.md)                    | Apply the DoH advice to today's PCD bands by colour                     | Accepted |
 
 New records take the next number and use the same sections: Context, Decision, Alternatives
 considered, Consequences. A record that's replaced stays here with its status set to

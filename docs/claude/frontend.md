@@ -28,7 +28,7 @@ preserving absolute color accuracy. Always filter data server-side; only send th
 ## Two scales: US EPA (map) and Thai PCD (public pages)
 
 One scale per audience. The map (and InfoPanel, legend, heatmap) uses US EPA, below. The public
-pages (city pages, `/city`, later the haze guide and station pages) use the Thai PCD scale, and
+pages (city pages, `/city`, the haze guide, later station pages) use the Thai PCD scale, and
 only that: `utils/pcdBands.ts`, five bands, no extra bands or shading above 75 µg/m³. A public
 page never imports the `aqiColors.ts` bands or the `aqi.*` labels (`contrastColor` is shared).
 Labels are the `pcd.*` keys; English is Air4Thai's own wording. Each view names its scale.
@@ -48,6 +48,17 @@ of 3 July 2023 (Royal Gazette); 24-hour PM2.5 standard 37.5 µg/m³. Show µg/m�
 an index number. The mean is rounded to 0.1 before banding; the API sends the city figure to one
 decimal for that, and pages show it whole. `PmBarChart` takes `scale="pcd"` on public pages. PCD defines a rolling 24-hour
 average; the city figure is a calendar-day mean, close enough for banding.
+
+## Health advice and the haze guide
+
+`lib/healthAdvice.ts` maps a PCD band to four advice cards (exercise, masks, windows, children),
+each line an `advice.*` key quoting or shortening PCD (Air4Thai Table 1) or the Department of
+Health's early-childhood guide. A band no source covers shows `advice.none`; never write advice
+that has no source. The city page shows the cards (`AdviceBlock.astro`) and a verdict under the
+badge. The haze guide (`/haze-guide`, `/th/haze-guide`, static, `components/Guide/HazeGuide.astro`)
+adds masks, fit check, clean room, a band table built from the same cards, and an FAQ that
+`lib/hazeGuide.ts` also emits as FAQPage JSON-LD. The DoH guide's band limits predate PCD's 2023
+scale; see ADR 0009.
 
 ## AQI color scale (US EPA, map)
 

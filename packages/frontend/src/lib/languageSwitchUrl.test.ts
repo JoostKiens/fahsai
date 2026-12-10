@@ -39,6 +39,11 @@ describe('languageSwitchUrl', () => {
       expect(languageSwitchUrl('en', '', '/city')).toBe('/?lang=en&to=%2Fcity');
     });
 
+    it('switches between the two haze guides', () => {
+      expect(languageSwitchUrl('th', '', '/haze-guide')).toBe('/?lang=th&to=%2Fth%2Fhaze-guide');
+      expect(languageSwitchUrl('en', '', '/th/haze-guide')).toBe('/?lang=en&to=%2Fhaze-guide');
+    });
+
     it('does not add a target on the map pages', () => {
       expect(languageSwitchUrl('th', '', '/')).toBe('/?lang=th');
       expect(languageSwitchUrl('en', '', '/th/')).toBe('/?lang=en');
@@ -54,6 +59,12 @@ describe('isSwitch', () => {
 
   it('is true for the other language', () => {
     expect(isSwitch('th', 'en', '/')).toBe(true);
+  });
+
+  it('is false for the language a haze guide is already in', () => {
+    expect(isSwitch('th', 'th', '/th/haze-guide')).toBe(false);
+    expect(isSwitch('en', 'en', '/haze-guide')).toBe(false);
+    expect(isSwitch('en', 'th', '/th/haze-guide')).toBe(true);
   });
 
   it('is true for English on a city page, which records it over a stored Thai preference', () => {

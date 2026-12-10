@@ -1,0 +1,66 @@
+---
+import type { i18n } from 'i18next';
+import { ADVICE_SOURCES, adviceForBand, type AdviceSourceId } from '@/lib/healthAdvice';
+
+interface Props {
+  /** PCD band index of the figure the hero shows */
+  band: number;
+  /** When the figure is for, as HTML: "13:00 ICT" or a <time> day */
+  when: string;
+  t: i18n['t'];
+}
+
+const { band, when, t } = Astro.props;
+const cards = adviceForBand(band);
+const usedSources = [...new Set(cards.flatMap(({ sources }) => sources))];
+const sourceLabel = (id: AdviceSourceId) => t(ADVICE_SOURCES[id].labelKey);
+const linkClass = 'underline underline-offset-2 hover:text-zinc-100';
+---
+
+<section
+  aria-labelledby="advice-heading"
+  class="flex min-w-0 flex-col gap-3 rounded-lg border border-zinc-700/60 bg-zinc-900 p-4"
+>
+  <h2 id="advice-heading" class="text-sm font-semibold text-zinc-100">{t('advice.heading')}</h2>
+  <p
+    class="text-xs text-zinc-400 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-zinc-100"
+    set:html={t('advice.estimate', { time: when })}
+  />
+  <ul class="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
+    {
+      cards.map((card) => (
+        <li class="flex flex-col gap-2 rounded-md bg-zinc-800/60 p-3">
+          <h3 class="text-[13px] font-semibold text-zinc-100">{t(card.titleKey)}</h3>
+          {card.lines.map(({ group, text }) => (
+            <p class="text-[13px] leading-relaxed text-zinc-300">
+              <span class="font-medium text-zinc-200">{t(group)}:</span> {t(text)}
+            </p>
+          ))}
+          {card.note && <p class="text-[11px] text-zinc-500">{t(card.note)}</p>}
+          {card.sources.length > 0 && (
+            <p class="mt-auto text-[11px] text-zinc-500">
+              {t('advice.sourceLine', { sources: card.sources.map(sourceLabel).join(' · ') })}
+            </p>
+          )}
+        </li>
+      ))
+    }
+  </ul>
+  <p class="text-xs text-zinc-400">{t('advice.sensitiveGroups')}</p>
+  <p class="text-xs text-zinc-400">{t('advice.notMedical')}</p>
+  <div class="flex flex-col gap-1 border-t border-zinc-800 pt-3 text-xs text-zinc-400">
+    <h3 class="font-semibold text-zinc-200">{t('advice.sourcesHeading')}</h3>
+    <ul class="flex flex-col gap-1">
+      {
+        usedSources.map((id) => (
+          <li>
+            <a class={linkClass} href={ADVICE_SOURCES[id].url}>
+              {sourceLabel(id)}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+  <a class={`${linkClass} text-[13px] text-teal-300`} href="/haze-guide">{t('advice.guideLink')}</a>
+</section>

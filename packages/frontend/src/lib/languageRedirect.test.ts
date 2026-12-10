@@ -144,7 +144,7 @@ describe('addresses other than the English entry page', () => {
 });
 
 describe('the target of a language switch (&to=)', () => {
-  it.each(['/th/', '/city', '/city/chiang-mai/'])(
+  it.each(['/th/', '/city', '/city/chiang-mai/', '/haze-guide', '/th/haze-guide'])(
     'accepts the pages a switch can ask for (%s)',
     (to) => {
       expect(resolve(`/?lang=en&to=${encodeURIComponent(to)}`)?.location).toBe(to);
@@ -175,6 +175,7 @@ describe('the target of a language switch (&to=)', () => {
     '/api/v1/fires',
     '/_astro/index.js',
     '/th/city/x',
+    '/th/haze-guide/x',
   ])(
     'ignores a target that is not a path on this site (%j) and goes to the language page',
     (to) => {

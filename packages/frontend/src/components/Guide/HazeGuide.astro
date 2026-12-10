@@ -1,0 +1,150 @@
+---
+import type { i18n } from 'i18next';
+import { ADVICE_SOURCES, adviceForBand, type AdviceSourceId } from '@/lib/healthAdvice';
+import { bandRangeText, guideFaq } from '@/lib/hazeGuide';
+import { PCD_BANDS } from '@/utils/pcdBands';
+
+interface Props {
+  t: i18n['t'];
+}
+
+const { t } = Astro.props;
+const sourceLine = (ids: AdviceSourceId[]) =>
+  t('advice.sourceLine', { sources: ids.map((id) => t(ADVICE_SOURCES[id].labelKey)).join(' · ') });
+const rows = PCD_BANDS.map((band, index) => ({
+  label: t(band.key as never),
+  range: bandRangeText(t, index),
+  rgb: band.rgb.join(','),
+  cards: adviceForBand(index),
+}));
+const faq = guideFaq(t);
+const columns = rows[0].cards.map(({ titleKey }) => titleKey);
+const sectionClass = 'flex min-w-0 flex-col gap-3 rounded-lg border border-zinc-700/60 bg-zinc-900 p-4';
+const headingClass = 'text-sm font-semibold text-zinc-100';
+const textClass = 'text-[13px] leading-relaxed text-zinc-300';
+const sourceClass = 'text-[11px] text-zinc-500';
+const linkClass = 'underline underline-offset-2 hover:text-zinc-100';
+---
+
+<section class={sectionClass} aria-labelledby="guide-masks">
+  <h2 id="guide-masks" class={headingClass}>{t('guide.masks.heading')}</h2>
+  <ul class="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
+    <li class="flex flex-col gap-2 rounded-md bg-zinc-800/60 p-3">
+      <h3 class="text-[13px] font-semibold text-zinc-100">{t('guide.masks.respirator.title')}</h3>
+      <p class={textClass}>{t('guide.masks.respirator.text')}</p>
+    </li>
+    <li class="flex flex-col gap-2 rounded-md bg-zinc-800/60 p-3">
+      <h3 class="text-[13px] font-semibold text-zinc-100">{t('guide.masks.surgical.title')}</h3>
+      <p class={textClass}>{t('guide.masks.surgical.text')}</p>
+    </li>
+  </ul>
+  <p class={textClass}>{t('guide.masks.choose')}</p>
+  <p class={textClass}>{t('guide.masks.replace')}</p>
+  <p class={sourceClass}>{sourceLine(['doh'])}</p>
+  <p class={textClass}>{t('guide.masks.noProtection')} {t('guide.masks.under2')}</p>
+  <p class={sourceClass}>{sourceLine(['epa'])}</p>
+</section>
+
+<section class={sectionClass} aria-labelledby="guide-fit">
+  <h2 id="guide-fit" class={headingClass}>{t('guide.fit.heading')}</h2>
+  <p class={textClass}>{t('guide.fit.check')}</p>
+  <p class={textClass}>{t('guide.fit.unwell')}</p>
+  <p class={textClass}>{t('guide.fit.exercise')} {t('guide.fit.doctor')}</p>
+  <p class={sourceClass}>{sourceLine(['doh'])}</p>
+</section>
+
+<section class={sectionClass} aria-labelledby="guide-indoor">
+  <h2 id="guide-indoor" class={headingClass}>{t('guide.indoor.heading')}</h2>
+  <p class={textClass}>{t('guide.indoor.intro')}</p>
+  <p class={textClass}>{t('guide.indoor.choose')}</p>
+  <ol class="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
+    {
+      (['level1', 'level2', 'level3'] as const).map((level) => (
+        <li class="flex flex-col gap-2 rounded-md bg-zinc-800/60 p-3">
+          <h3 class="text-[13px] font-semibold text-zinc-100">{t(`guide.indoor.${level}.title`)}</h3>
+          <p class={textClass}>{t(`guide.indoor.${level}.text`)}</p>
+        </li>
+      ))
+    }
+  </ol>
+  <p class={sourceClass}>{sourceLine(['doh'])}</p>
+</section>
+
+<section class={sectionClass} aria-labelledby="guide-table">
+  <h2 id="guide-table" class={headingClass}>{t('guide.table.heading')}</h2>
+  <p class="text-xs text-zinc-400">{t('guide.table.intro')}</p>
+  <div
+    class="overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+    tabindex="0"
+    role="region"
+    aria-label={t('guide.table.scrollLabel')}
+  >
+    <table class="w-full min-w-[880px] border-collapse text-left text-[12px] leading-relaxed">
+      <thead>
+        <tr class="border-b border-zinc-700 text-zinc-400">
+          <th scope="col" class="py-2 pr-3 font-medium">{t('guide.table.level')}</th>
+          {columns.map((key) => <th scope="col" class="py-2 pr-3 font-medium">{t(key)}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {
+          rows.map((row) => (
+            <tr class="border-b border-zinc-800">
+              <th scope="row" class="py-3 pr-3 align-top font-medium text-zinc-100">
+                <span class="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    class="size-2.5 shrink-0 rounded-full"
+                    style={`background-color: rgb(${row.rgb})`}
+                  />
+                  {row.label}
+                </span>
+                <span class="block font-normal tabular-nums text-zinc-400">{row.range}</span>
+              </th>
+              {row.cards.map((card) => (
+                <td class="py-3 pr-3 align-top text-zinc-300">
+                  {card.lines.map(({ group, text }) => (
+                    <p>
+                      <span class="font-medium text-zinc-200">{t(group)}:</span> {t(text)}
+                    </p>
+                  ))}
+                </td>
+              ))}
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="text-xs text-zinc-400">{t('advice.dohScaleNote')}</p>
+  <p class="text-xs text-zinc-400">{t('advice.sensitiveGroups')}</p>
+  <p class="text-xs text-zinc-400">{t('advice.notMedical')}</p>
+</section>
+
+<section class={sectionClass} aria-labelledby="guide-faq">
+  <h2 id="guide-faq" class={headingClass}>{t('guide.faq.heading')}</h2>
+  {
+    faq.map(({ question, answer, sources }) => (
+      <div class="flex flex-col gap-1 border-t border-zinc-800 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
+        <h3 class="text-[13px] font-semibold text-zinc-100">{question}</h3>
+        <p class={textClass}>{answer}</p>
+        <p class={sourceClass}>{sourceLine(sources)}</p>
+      </div>
+    ))
+  }
+</section>
+
+<section class={sectionClass} aria-labelledby="guide-sources">
+  <h2 id="guide-sources" class={headingClass}>{t('advice.sourcesHeading')}</h2>
+  <ul class="flex flex-col gap-1 text-xs text-zinc-400">
+    {
+      (Object.keys(ADVICE_SOURCES) as AdviceSourceId[]).map((id) => (
+        <li>
+          <a class={linkClass} href={ADVICE_SOURCES[id].url}>
+            {t(ADVICE_SOURCES[id].labelKey)}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</section>
