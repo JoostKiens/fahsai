@@ -1,5 +1,4 @@
 import pRetry, { AbortError } from 'p-retry';
-import { describeFetchError } from '../utils/fetchError.js';
 import { supabase } from '../db/client.js';
 import { cacheDel } from '../cache/safe.js';
 import { fetchFirms, FirmsHttpError } from '../utils/firms.js';
@@ -23,10 +22,10 @@ export async function runFiresIngest(date?: string): Promise<{ inserted: number 
       retries: 3,
       minTimeout: 2000,
       factor: 2,
+      // fetchFirms already puts the connect failure in the message
       onFailedAttempt: ({ error, attemptNumber, retriesLeft }) => {
-        const cause = describeFetchError(error);
         console.warn(
-          `[fires-ingest] attempt ${attemptNumber} failed, ${retriesLeft} retries left: ${error.message}${cause ? ` (${cause})` : ''}`,
+          `[fires-ingest] attempt ${attemptNumber} failed, ${retriesLeft} retries left: ${error.message}`,
         );
       },
     },

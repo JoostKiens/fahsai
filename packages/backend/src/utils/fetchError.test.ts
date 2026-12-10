@@ -35,4 +35,9 @@ describe('describeFetchError', () => {
     const withNull = new TypeError('fetch failed', { cause: new AggregateError([null]) });
     expect(describeFetchError(withNull)).toBe('null');
   });
+
+  it('returns undefined for an AggregateError with no inner errors', () => {
+    const cause = new AggregateError([], '');
+    expect(describeFetchError(new TypeError('fetch failed', { cause }))).toBeUndefined();
+  });
 });
