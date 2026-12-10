@@ -227,6 +227,11 @@ station-readings-hourly — hourly  (45 * * * *)  latest hourly PM2.5 of every f
                                                 list cache keys hold the newest blend hour, so the
                                                 rebuild never gets a pre-blend page.
 
+refresh-city-pages — hourly  (0 * * * *)  the same refresh as the end of station-readings-hourly,
+  refresh-city-pages                       for every city: the keys also hold the UTC hour, so
+                                           every page goes cold at :00. Needs only
+                                           ISR_BYPASS_TOKEN; exits non-zero when a page failed.
+
 station-readings-ingest (pass 1) — daily (0 23 * * *)  reads pm25_sensor_ids from stations, fetches pm25
   ingest-station-readings --today                       daily averages for TODAY via /hours/daily;
                                                         BKK day closes 16:59 UTC — 6h processing buffer;
