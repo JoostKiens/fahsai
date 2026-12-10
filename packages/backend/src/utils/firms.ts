@@ -1,4 +1,5 @@
 import { DEFAULT_BBOX } from './bbox.js';
+import { describeFetchError } from './fetchError.js';
 
 export class FirmsHttpError extends Error {
   constructor(
@@ -35,7 +36,8 @@ export async function fetchFirms(date: string): Promise<FirmsRow[]> {
     res = await fetch(url);
   } catch (err) {
     const cause = err instanceof Error ? (err.cause ?? err) : err;
-    const causeMsg = cause instanceof Error ? cause.message : String(cause);
+    const causeMsg =
+      describeFetchError(err) ?? (cause instanceof Error ? cause.message : String(cause));
     throw new Error(`FIRMS network error: ${causeMsg}`, {
       cause: cause instanceof Error ? cause : undefined,
     });
