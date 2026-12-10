@@ -161,13 +161,14 @@ export default defineRailway((ctx) => {
 
   // On the hour the city pages' cache keys roll over to the new UTC hour (cityPageCacheKey.ts);
   // this builds them and re-renders them on Vercel, so a visitor never waits on a cold build. The
-  // hourly ingest does the same at about :50 for the new blend. Needs no database.
+  // hourly ingest does the same at about :50 for the new blend. At :01, clear of the daily jobs at
+  // :00 that write to the tables the builds read. Needs no database.
   const refreshCityPagesHourly = service("refresh-city-pages", {
     source: fahsai,
     build,
     start: "pnpm --filter backend run railway:refresh-city-pages",
     replicas: { "asia-southeast1-eqsg3a": 1 },
-    deploy: { cronSchedule: "0 * * * *", restartPolicyType: "NEVER" },
+    deploy: { cronSchedule: "1 * * * *", restartPolicyType: "NEVER" },
     env: {
       NODE_ENV: ctx.shared.NODE_ENV,
       ROLLBAR_TOKEN: ctx.shared.ROLLBAR_TOKEN,
