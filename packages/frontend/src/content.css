@@ -17,6 +17,9 @@
   --color-zinc-500: #8e8e97;
 }
 
+html {
+  scrollbar-color: var(--color-zinc-600) transparent;
+}
 body {
   margin: 0;
   background-color: #18181b; /* zinc-900, like the map app */
