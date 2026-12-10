@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import type { CityPage } from '@thailand-aq/types';
+import { CITY_DRIVERS_DEADLINE_MS, CITY_PAGE_FETCH_TIMEOUT_MS } from '@thailand-aq/consts';
 import {
   cityJsonLd,
   cityBreadcrumbs,
@@ -83,6 +84,18 @@ describe('fetchCityPage', () => {
     const fetchFn = respond({ ...PAGE, now: { pm25: 'high' } });
 
     expect(await fetchCityPage('chiang-mai', { fetchFn })).toEqual({ status: 'unavailable' });
+  });
+
+  it('waits for the API longer than the backend waits for the drivers', async () => {
+    // the drivers deadline plus the rest of a cold build; at or under it, a cold build shows the
+    // "not available right now" page instead of the data
+    expect(CITY_PAGE_FETCH_TIMEOUT_MS).toBeGreaterThanOrEqual(CITY_DRIVERS_DEADLINE_MS + 1000);
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+
+    await fetchCityPage('chiang-mai', { fetchFn: respond(PAGE) });
+
+    expect(timeout).toHaveBeenCalledWith(CITY_PAGE_FETCH_TIMEOUT_MS);
+    timeout.mockRestore();
   });
 
   it('escapes the slug, so a crafted path cannot reach another API route', async () => {
