@@ -4,7 +4,7 @@ import ContentFooter from '@/components/ContentFooter.astro';
 import HazeGuide from '@/components/Guide/HazeGuide.astro';
 import { HeaderIsland } from '@/islands/HeaderIsland';
 import { createI18n } from '@/i18n-instance';
-import { GUIDE_ALTERNATES, GUIDE_URLS } from '@/lib/hazeGuide';
+import { GUIDE_ALTERNATES, GUIDE_URLS, guideJsonLd } from '@/lib/hazeGuide';
 
 // the same for everyone until the sources change: built once, not per request
 export const prerender = true;
@@ -19,6 +19,7 @@ const { t } = createI18n(lang);
   description={t('guide.metaDescription')}
   canonical={GUIDE_URLS[lang]}
   alternates={GUIDE_ALTERNATES}
+  jsonLd={guideJsonLd(t)}
 >
   <HeaderIsland client:load lang={lang} context="page" />
 

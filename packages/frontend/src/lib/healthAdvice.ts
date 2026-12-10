@@ -12,7 +12,7 @@ import type en from '@/locales/en.json';
 
 export type AdviceKey = Extract<keyof typeof en, `advice.${string}`>;
 
-export type AdviceSourceId = 'pcd' | 'doh' | 'epa';
+export type AdviceSourceId = 'pcd' | 'doh' | 'epa' | 'dohSeminar';
 
 export const ADVICE_SOURCES: Record<AdviceSourceId, { url: string; labelKey: AdviceKey }> = {
   pcd: { url: 'https://air4thai.pcd.go.th/webV3/#/AQIInfo', labelKey: 'advice.source.pcd' },
@@ -24,6 +24,11 @@ export const ADVICE_SOURCES: Record<AdviceSourceId, { url: string; labelKey: Adv
   epa: {
     url: 'https://www.epa.gov/wildfires/reduce-your-smoke-exposure',
     labelKey: 'advice.source.epa',
+  },
+  // the haze guide's FAQ only: speakers' views at a DoH seminar, not DoH guidance
+  dohSeminar: {
+    url: 'https://hia.anamai.moph.go.th/web-upload/12xb1c83353535e43f224a05e184d8fd75a/m_magazine/35644/6057/file_download/ec571d48c34f21b70c2bf8e6517f791b.pdf',
+    labelKey: 'advice.source.dohSeminar',
   },
 };
 
