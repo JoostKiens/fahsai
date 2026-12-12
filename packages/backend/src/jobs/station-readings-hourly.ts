@@ -2,7 +2,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import pRetry from 'p-retry';
 import { supabase } from '../db/client.js';
 import { fetchAllPages } from '../utils/backfill.js';
-import type { LatestPm25Result } from '../utils/openaq.js';
+import {
+  failureOf,
+  type BreakerDiagnostics,
+  type FailedFetch,
+  type FetchFailure,
+  type LatestPm25Result,
+} from '../utils/openaq.js';
 
 const LOG = '[station-readings-hourly]';
 // ~54 a minute, under the key's 60. A 429 still waits for the reset inside getWithRetries.
@@ -34,6 +40,8 @@ export type HourlyIngestResult = {
   stored: number;
   /** stopped early after CONSECUTIVE_FAILURE_ABORT failures in a row */
   aborted: boolean;
+  /** why the locations failed, set when `aborted` */
+  diagnostics?: BreakerDiagnostics;
 };
 
 /**
@@ -54,7 +62,9 @@ export async function runStationReadingsHourlyIngest({
   store: HourlyReadingStore;
   spacingMs?: number;
 }): Promise<HourlyIngestResult> {
+  const jobStartedAt = new Date().toISOString();
   const rows: HourlyReadingRow[] = [];
+  const failures: FailedFetch[] = [];
   let queried = 0;
   let failed = 0;
   let consecutiveFailures = 0;
@@ -63,10 +73,15 @@ export async function runStationReadingsHourlyIngest({
   for (const station of stations) {
     if (queried > 0) await sleep(spacingMs);
     queried++;
-    const { reading, failed: isFailed } = await fetchLatestOrFail(fetchLatest, station);
+    const startedMs = Date.now();
+    const { reading, failed: isFailed, failure } = await fetchLatestOrFail(fetchLatest, station);
 
     consecutiveFailures = isFailed ? consecutiveFailures + 1 : 0;
-    if (isFailed) failed++;
+    if (isFailed) {
+      failed++;
+      const finishedAt = new Date().toISOString();
+      failures.push({ id: station.id, ...failure, durationMs: Date.now() - startedMs, finishedAt });
+    }
     if (consecutiveFailures >= CONSECUTIVE_FAILURE_ABORT) {
       aborted = true;
       console.warn(`${LOG} ${consecutiveFailures} locations failed in a row, stopping`);
@@ -86,7 +101,14 @@ export async function runStationReadingsHourlyIngest({
 
   if (rows.length > 0) await store.upsert(rows);
   console.log(`${LOG} ${rows.length} fresh readings from ${queried} locations, ${failed} failed`);
-  return { queried, failed, stored: rows.length, aborted };
+  if (!aborted) return { queried, failed, stored: rows.length, aborted };
+  const diagnostics = {
+    jobStartedAt,
+    processed: queried,
+    earlierSuccess: queried > failed,
+    failures,
+  };
+  return { queried, failed, stored: rows.length, aborted, diagnostics };
 }
 
 // A 4xx other than 404 from one location (410, 422) must not end the run before anything is
@@ -95,14 +117,18 @@ export async function runStationReadingsHourlyIngest({
 async function fetchLatestOrFail(
   fetchLatest: (station: FootprintStation) => Promise<LatestPm25Result>,
   station: FootprintStation,
-): Promise<Pick<LatestPm25Result, 'reading' | 'failed'>> {
+): Promise<Pick<LatestPm25Result, 'reading' | 'failed'> & { failure?: Partial<FetchFailure> }> {
   try {
     return await fetchLatest(station);
   } catch (err) {
-    console.warn(
-      `${LOG} location ${station.id}: ${err instanceof Error ? err.message : String(err)}`,
-    );
-    return { reading: null, failed: true };
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(`${LOG} location ${station.id}: ${message}`);
+    // anything thrown without a FetchFailure came from reading the response body
+    return {
+      reading: null,
+      failed: true,
+      failure: failureOf(err) ?? { kind: 'parse', error: message },
+    };
   }
 }
 

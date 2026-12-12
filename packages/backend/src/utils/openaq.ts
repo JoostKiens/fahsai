@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DEFAULT_BBOX } from './bbox.js';
+import { describeFetchError } from './fetchError.js';
 
 const BASE_URL = 'https://api.openaq.org/v3';
 
@@ -59,6 +60,51 @@ export interface SensorFetchResult {
   // true when the fetch gave up after retries (network error, 429, 5xx), so `readings: []` means
   // "unknown", not "no data". False for legitimately empty results (404, no rows, stale date).
   failed: boolean;
+  /** why it failed, set when `failed` */
+  failure?: FetchFailure;
+}
+
+/**
+ * Why a request to OpenAQ gave up, for the Rollbar report of a run that stopped early. Holds no
+ * URL or headers: the repo is public and the API key travels in a header.
+ */
+export type FetchFailure = {
+  kind: 'network' | 'timeout' | 'rate-limited' | 'server-error' | 'client-error' | 'parse';
+  /** HTTP status of the last response, when there was one */
+  status?: number;
+  /** requests made, the first one included */
+  attempts: number;
+  /** the wait before each retry, in order */
+  retryDelaysMs: number[];
+  /** the last Retry-After header seen */
+  retryAfter?: string;
+  /** the network or parse error */
+  error?: string;
+};
+
+/** One location or sensor that failed, as the circuit breaker reports it. */
+export type FailedFetch = Partial<FetchFailure> & {
+  id: string | number;
+  /** time spent on it, retries and their waits included */
+  durationMs: number;
+  /** when its last attempt ended */
+  finishedAt: string;
+};
+
+/** Sent as Rollbar custom data when a run stops after too many failures in a row. */
+export type BreakerDiagnostics = {
+  jobStartedAt: string;
+  /** locations or sensors queried before the breaker tripped, the last one included */
+  processed: number;
+  /** whether any earlier one in the run succeeded */
+  earlierSuccess: boolean;
+  /** every failure of the run, in order */
+  failures: FailedFetch[];
+};
+
+/** The FetchFailure an error thrown by an OpenAQ fetch carries, if any. */
+export function failureOf(err: unknown): FetchFailure | undefined {
+  return err instanceof Error && 'failure' in err ? (err.failure as FetchFailure) : undefined;
 }
 
 export function extractPm25SensorIds(location: OpenAQLocation): number[] {
@@ -113,7 +159,9 @@ export async function fetchSensorDailyAverage(
     `&limit=2`;
 
   const response = await getWithRetries(apiKey, url, `sensor ${sensorId}`);
-  if (response.kind === 'failed') return { readings: [], ...response.rateLimit, failed: true };
+  if (response.kind === 'failed') {
+    return { readings: [], ...response.rateLimit, failed: true, failure: response.failure };
+  }
   if (response.kind === 'not-found') return { readings: [], ...response.rateLimit, failed: false };
   const { rateLimit } = response;
 
@@ -148,7 +196,12 @@ export interface LatestPm25 {
   measuredAt: string;
 }
 
-export type LatestPm25Result = RateLimit & { reading: LatestPm25 | null; failed: boolean };
+export type LatestPm25Result = RateLimit & {
+  reading: LatestPm25 | null;
+  failed: boolean;
+  /** why it failed, set when `failed` */
+  failure?: FetchFailure;
+};
 
 /**
  * The freshest PM2.5 value of a location, from /locations/{id}/latest. A location can keep a
@@ -165,9 +218,10 @@ export async function fetchLocationLatestPm25(
     `${BASE_URL}/locations/${encodeURIComponent(locationId)}/latest`,
     `location ${locationId}`,
   );
-  if (response.kind !== 'ok') {
-    return { reading: null, ...response.rateLimit, failed: response.kind === 'failed' };
+  if (response.kind === 'failed') {
+    return { reading: null, ...response.rateLimit, failed: true, failure: response.failure };
   }
+  if (response.kind === 'not-found') return { reading: null, ...response.rateLimit, failed: false };
 
   const { results } = response.body as OpenAQLatestResponse;
   const freshest = results
@@ -191,11 +245,12 @@ type RetriedResponse =
   | { kind: 'ok'; body: unknown; rateLimit: RateLimit }
   | { kind: 'not-found'; rateLimit: RateLimit }
   // gave up after retries (network error, 429, 5xx): the answer is unknown, not empty
-  | { kind: 'failed'; rateLimit: RateLimit };
+  | { kind: 'failed'; rateLimit: RateLimit; failure: FetchFailure };
 
 /**
  * GETs an OpenAQ URL, retrying network errors, 429s (until the rate-limit reset) and 5xx. Throws on
  * any other 4xx: a bad key or request is a bug, not a flaky sensor, so it must not be skipped.
+ * A failure, returned or thrown, carries a FetchFailure.
  */
 async function getWithRetries(
   apiKey: string,
@@ -209,6 +264,19 @@ async function getWithRetries(
   let attempt = 0;
   // Separate from `attempt` so earlier network/429 retries don't eat the 5xx budget.
   let serverErrorAttempt = 0;
+  // diagnostics only: every retry waits, so attempts = retryDelaysMs.length + 1
+  const retryDelaysMs: number[] = [];
+  let retryAfter: string | undefined;
+  const failure = (
+    kind: FetchFailure['kind'],
+    detail: Pick<FetchFailure, 'status' | 'error'>,
+  ): FetchFailure => ({
+    kind,
+    ...detail,
+    attempts: retryDelaysMs.length + 1,
+    retryDelaysMs,
+    ...(retryAfter === undefined ? {} : { retryAfter }),
+  });
 
   while (true) {
     let res: Response;
@@ -219,10 +287,16 @@ async function getWithRetries(
         console.warn(
           `[openaq] ${label}: network error after ${attempt} retries (${(err as Error).message}), skipping`,
         );
-        return { kind: 'failed', rateLimit: { rateLimitRemaining: null, rateLimitResetMs: null } };
+        const error = describeFetchError(err) ?? (err as Error).message;
+        return {
+          kind: 'failed',
+          rateLimit: { rateLimitRemaining: null, rateLimitResetMs: null },
+          failure: failure(/timeout|ETIMEDOUT/i.test(error) ? 'timeout' : 'network', { error }),
+        };
       }
       const waitMs = Math.min(30_000, 2_000 * 2 ** attempt);
       attempt++;
+      retryDelaysMs.push(waitMs);
       console.warn(
         `[openaq] ${label}: network error (${(err as Error).message}), retrying in ${Math.round(waitMs / 1000)}s (attempt ${attempt}/${MAX_RETRIES})`,
       );
@@ -231,17 +305,19 @@ async function getWithRetries(
     }
 
     const rateLimit = parseRateLimitHeaders(res.headers);
+    retryAfter = res.headers.get('retry-after') ?? retryAfter;
 
     if (res.status === 429) {
       if (attempt >= MAX_RETRIES) {
         console.warn(`[openaq] ${label}: rate limited after ${attempt} retries, skipping`);
-        return { kind: 'failed', rateLimit };
+        return { kind: 'failed', rateLimit, failure: failure('rate-limited', { status: 429 }) };
       }
       // Use x-ratelimit-reset for the exact window boundary; fall back to exponential backoff
       const waitMs = rateLimit.rateLimitResetMs
         ? Math.max(0, rateLimit.rateLimitResetMs - Date.now()) + 1_000
         : Math.min(60_000, 10_000 * 2 ** attempt);
       attempt++;
+      retryDelaysMs.push(waitMs);
       console.warn(
         `[openaq] ${label}: 429, waiting ${Math.round(waitMs / 1000)}s until reset (attempt ${attempt})`,
       );
@@ -256,10 +332,15 @@ async function getWithRetries(
         console.warn(
           `[openaq] ${label}: ${res.status} after ${serverErrorAttempt} retries, skipping`,
         );
-        return { kind: 'failed', rateLimit };
+        return {
+          kind: 'failed',
+          rateLimit,
+          failure: failure('server-error', { status: res.status }),
+        };
       }
       const waitMs = Math.min(30_000, 2_000 * 2 ** serverErrorAttempt);
       serverErrorAttempt++;
+      retryDelaysMs.push(waitMs);
       console.warn(
         `[openaq] ${label}: ${res.status}, retrying in ${Math.round(waitMs / 1000)}s (attempt ${serverErrorAttempt}/${MAX_SERVER_ERROR_RETRIES})`,
       );
@@ -269,9 +350,20 @@ async function getWithRetries(
 
     // Remaining non-OK statuses are 4xx (bad key, bad request): a config/code bug, not a flaky
     // sensor, so fail loudly rather than skip every sensor.
-    if (!res.ok) throw new Error(`OpenAQ ${label} error: ${res.status} ${res.statusText}`);
+    if (!res.ok) {
+      throw Object.assign(new Error(`OpenAQ ${label} error: ${res.status} ${res.statusText}`), {
+        failure: failure('client-error', { status: res.status }),
+      });
+    }
 
-    return { kind: 'ok', body: await res.json(), rateLimit };
+    try {
+      return { kind: 'ok', body: await res.json(), rateLimit };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      throw Object.assign(err instanceof Error ? err : new Error(error), {
+        failure: failure('parse', { status: res.status, error }),
+      });
+    }
   }
 }
 

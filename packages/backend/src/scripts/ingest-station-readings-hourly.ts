@@ -61,9 +61,13 @@ try {
 
   // thrown after the writes, so a bad run's partial data is kept
   if (ingest.aborted || ingest.failed > ingest.queried * MAX_FAILED_RATIO) {
-    throw new Error(
-      `[station-readings-hourly] ${ingest.failed}/${ingest.queried} locations failed` +
-        (ingest.aborted ? ', stopped early' : ''),
+    // diagnostics is a property, not a subclass, so Rollbar keeps grouping it as Error (#8)
+    throw Object.assign(
+      new Error(
+        `[station-readings-hourly] ${ingest.failed}/${ingest.queried} locations failed` +
+          (ingest.aborted ? ', stopped early' : ''),
+      ),
+      { diagnostics: ingest.diagnostics },
     );
   }
   await waitForRollbar();
