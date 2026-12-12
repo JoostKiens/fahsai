@@ -2,11 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import pRetry, { AbortError } from 'p-retry';
 import { supabase } from '../db/client.js';
 import { cacheDel } from '../cache/safe.js';
-import {
-  fetchSensorDailyAverage,
-  type BreakerDiagnostics,
-  type FailedFetch,
-} from '../utils/openaq.js';
+import { fetchSensorDailyAverage, runDiagnostics, type FailedFetch } from '../utils/openaq.js';
 import { getYesterdayBkk } from '../utils/bkkDate.js';
 import { fetchAllPages } from '../utils/backfill.js';
 
@@ -125,12 +121,6 @@ export async function runStationReadingsIngest(date?: string): Promise<{
       failures.push({ id: sensorId, ...failure, durationMs: Date.now() - startedMs, finishedAt });
       consecutiveFailures++;
       if (consecutiveFailures >= CONSECUTIVE_FAILURE_ABORT) {
-        const diagnostics: BreakerDiagnostics = {
-          jobStartedAt,
-          processed: sensorsQueried,
-          earlierSuccess: sensorsQueried > sensorsFailed,
-          failures,
-        };
         // Break rather than throw so the readings collected so far are still written below.
         // diagnostics is a property, not a subclass, so Rollbar keeps grouping it as Error (#9).
         abortError = Object.assign(
@@ -139,7 +129,7 @@ export async function runStationReadingsIngest(date?: string): Promise<{
               `(network error, 429 or 5xx after retries). OpenAQ is unhealthy or the hourly quota ` +
               `is exhausted; stopping to avoid an OpenAQ ban.`,
           ),
-          { diagnostics },
+          { diagnostics: runDiagnostics(jobStartedAt, sensorsQueried, failures) },
         );
         break;
       }
@@ -207,9 +197,12 @@ export async function runStationReadingsIngest(date?: string): Promise<{
   // Thrown only after the writes above, so the partial data from a bad run is kept.
   if (abortError) throw abortError;
   if (failedRatio > MAX_FAILED_SENSOR_RATIO) {
-    throw new Error(
-      `[station-readings-ingest] ${sensorsFailed}/${sensorsQueried} sensors failed, ` +
-        `above the ${MAX_FAILED_SENSOR_RATIO * 100}% limit. Readings for the other sensors were saved.`,
+    throw Object.assign(
+      new Error(
+        `[station-readings-ingest] ${sensorsFailed}/${sensorsQueried} sensors failed, ` +
+          `above the ${MAX_FAILED_SENSOR_RATIO * 100}% limit. Readings for the other sensors were saved.`,
+      ),
+      { diagnostics: runDiagnostics(jobStartedAt, sensorsQueried, failures) },
     );
   }
 

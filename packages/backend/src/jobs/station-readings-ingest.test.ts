@@ -15,7 +15,10 @@ vi.mock('../utils/backfill.js', () => ({
 const { fetchSensorDailyAverage } = vi.hoisted(() => ({
   fetchSensorDailyAverage: vi.fn<() => Promise<SensorFetchResult>>(),
 }));
-vi.mock('../utils/openaq.js', () => ({ fetchSensorDailyAverage }));
+vi.mock('../utils/openaq.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/openaq.js')>()),
+  fetchSensorDailyAverage,
+}));
 
 import { runStationReadingsIngest } from './station-readings-ingest.js';
 
@@ -82,7 +85,8 @@ describe('runStationReadingsIngest breaker diagnostics', () => {
     expect((error as { diagnostics: unknown }).diagnostics).toEqual({
       jobStartedAt: expect.any(String) as string,
       processed: 8,
-      earlierSuccess: true,
+      anySucceeded: true,
+      failedTotal: 6,
       failures: [
         { id: 101, ...network, ...timing },
         { id: 103, ...rateLimited, ...timing },
@@ -91,6 +95,23 @@ describe('runStationReadingsIngest breaker diagnostics', () => {
         { id: 106, ...rateLimited, ...timing },
         { id: 107, ...serverError, ...timing },
       ],
+    });
+  });
+
+  it('attaches the failures to the failure-ratio error when no 5 failed in a row', async () => {
+    const network: FetchFailure = { kind: 'network', attempts: 5, retryDelaysMs: [1] };
+    for (let i = 0; i < 8; i++) {
+      fetchSensorDailyAverage.mockResolvedValueOnce(i % 4 === 0 ? failed(network) : ok);
+    }
+
+    const error = await runStationReadingsIngest('2026-12-11').catch((err: unknown) => err);
+
+    expect((error as Error).message).toMatch(/^\[station-readings-ingest\] 2\/8 sensors failed/);
+    expect((error as { diagnostics: unknown }).diagnostics).toMatchObject({
+      processed: 8,
+      anySucceeded: true,
+      failedTotal: 2,
+      failures: [{ id: 100 }, { id: 104 }],
     });
   });
 });

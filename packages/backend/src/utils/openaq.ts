@@ -91,16 +91,35 @@ export type FailedFetch = Partial<FetchFailure> & {
   finishedAt: string;
 };
 
-/** Sent as Rollbar custom data when a run stops after too many failures in a row. */
-export type BreakerDiagnostics = {
+/** Sent as Rollbar custom data when a run fails: its breaker tripped or too many failed. */
+export type RunDiagnostics = {
   jobStartedAt: string;
-  /** locations or sensors queried before the breaker tripped, the last one included */
+  /** locations or sensors queried, up to the breaker trip when it tripped */
   processed: number;
-  /** whether any earlier one in the run succeeded */
-  earlierSuccess: boolean;
-  /** every failure of the run, in order */
+  /** whether any of them succeeded */
+  anySucceeded: boolean;
+  failedTotal: number;
+  /** the last MAX_REPORTED_FAILURES failures, in order */
   failures: FailedFetch[];
 };
+
+// Enough to hold the 5-in-a-row streak of a breaker trip and some context before it, small enough
+// to read in Rollbar on a day when hundreds of sensors fail.
+const MAX_REPORTED_FAILURES = 20;
+
+export function runDiagnostics(
+  jobStartedAt: string,
+  processed: number,
+  failures: readonly FailedFetch[],
+): RunDiagnostics {
+  return {
+    jobStartedAt,
+    processed,
+    anySucceeded: processed > failures.length,
+    failedTotal: failures.length,
+    failures: failures.slice(-MAX_REPORTED_FAILURES),
+  };
+}
 
 /** The FetchFailure an error thrown by an OpenAQ fetch carries, if any. */
 export function failureOf(err: unknown): FetchFailure | undefined {
@@ -359,9 +378,12 @@ async function getWithRetries(
     try {
       return { kind: 'ok', body: await res.json(), rateLimit };
     } catch (err) {
+      // only a SyntaxError is bad JSON; anything else broke the connection mid-body
       const error = err instanceof Error ? err.message : String(err);
+      const kind =
+        err instanceof SyntaxError ? 'parse' : /timeout/i.test(error) ? 'timeout' : 'network';
       throw Object.assign(err instanceof Error ? err : new Error(error), {
-        failure: failure('parse', { status: res.status, error }),
+        failure: failure(kind, { status: res.status, error }),
       });
     }
   }

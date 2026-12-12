@@ -180,7 +180,8 @@ describe('runStationReadingsHourlyIngest breaker diagnostics', () => {
     expect(result.diagnostics).toEqual({
       jobStartedAt: expect.any(String) as string,
       processed: 6,
-      earlierSuccess: true,
+      anySucceeded: true,
+      failedTotal: 5,
       failures: [
         {
           id: '2',
@@ -223,8 +224,19 @@ describe('runStationReadingsHourlyIngest breaker diagnostics', () => {
     expect(JSON.stringify(result.diagnostics)).not.toContain(API_KEY);
   });
 
-  it('leaves diagnostics out when the breaker does not trip', async () => {
+  it('reports failures without a breaker trip too, for the failure-ratio error', async () => {
     const { promise } = run(stations(2), [failure, reading('2026-11-24T12:00:00Z')]);
+
+    expect((await promise).diagnostics).toMatchObject({
+      processed: 2,
+      anySucceeded: true,
+      failedTotal: 1,
+      failures: [{ id: '1' }],
+    });
+  });
+
+  it('leaves diagnostics out when nothing failed', async () => {
+    const { promise } = run(stations(1), [reading('2026-11-24T12:00:00Z')]);
 
     expect((await promise).diagnostics).toBeUndefined();
   });

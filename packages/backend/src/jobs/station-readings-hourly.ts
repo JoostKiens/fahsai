@@ -4,7 +4,8 @@ import { supabase } from '../db/client.js';
 import { fetchAllPages } from '../utils/backfill.js';
 import {
   failureOf,
-  type BreakerDiagnostics,
+  runDiagnostics,
+  type RunDiagnostics,
   type FailedFetch,
   type FetchFailure,
   type LatestPm25Result,
@@ -40,8 +41,8 @@ export type HourlyIngestResult = {
   stored: number;
   /** stopped early after CONSECUTIVE_FAILURE_ABORT failures in a row */
   aborted: boolean;
-  /** why the locations failed, set when `aborted` */
-  diagnostics?: BreakerDiagnostics;
+  /** why the locations failed, set when any did */
+  diagnostics?: RunDiagnostics;
 };
 
 /**
@@ -101,13 +102,8 @@ export async function runStationReadingsHourlyIngest({
 
   if (rows.length > 0) await store.upsert(rows);
   console.log(`${LOG} ${rows.length} fresh readings from ${queried} locations, ${failed} failed`);
-  if (!aborted) return { queried, failed, stored: rows.length, aborted };
-  const diagnostics = {
-    jobStartedAt,
-    processed: queried,
-    earlierSuccess: queried > failed,
-    failures,
-  };
+  if (failed === 0) return { queried, failed, stored: rows.length, aborted };
+  const diagnostics = runDiagnostics(jobStartedAt, queried, failures);
   return { queried, failed, stored: rows.length, aborted, diagnostics };
 }
 
@@ -123,7 +119,7 @@ async function fetchLatestOrFail(
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.warn(`${LOG} location ${station.id}: ${message}`);
-    // anything thrown without a FetchFailure came from reading the response body
+    // anything thrown without a FetchFailure came from a response body of the wrong shape
     return {
       reading: null,
       failed: true,
