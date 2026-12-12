@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Skip real backoff waits; the retry logic under test only cares that it sleeps, not for how long.
 vi.mock('node:timers/promises', () => ({ setTimeout: () => Promise.resolve() }));
 
-import { fetchLocationLatestPm25, fetchSensorDailyAverage } from './openaq.js';
+import {
+  failureOf,
+  fetchLocationLatestPm25,
+  fetchSensorDailyAverage,
+  runDiagnostics,
+  type FailedFetch,
+} from './openaq.js';
 
 const targetDate = '2026-10-04';
 
@@ -223,5 +229,39 @@ describe('fetchLocationLatestPm25', () => {
     const result = await fetchLocationLatestPm25('key', '123', [1]);
 
     expect(result).toMatchObject({ reading: null, failed: false });
+  });
+});
+
+describe('failure kind of a response body that cannot be read', () => {
+  it('calls a connection lost mid-body a network error, not a parse error', async () => {
+    const cutOff = new ReadableStream({ start: (c) => c.error(new TypeError('terminated')) });
+    fetchMock.mockResolvedValueOnce(new Response(cutOff, { status: 200 }));
+
+    const error = await fetchLocationLatestPm25('key', '1', [1]).catch((err: unknown) => err);
+
+    expect(failureOf(error)).toMatchObject({ kind: 'network', status: 200, error: 'terminated' });
+  });
+
+  it('calls a body that is not JSON a parse error', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<html>', { status: 200 }));
+
+    const error = await fetchLocationLatestPm25('key', '1', [1]).catch((err: unknown) => err);
+
+    expect(failureOf(error)).toMatchObject({ kind: 'parse', status: 200 });
+  });
+});
+
+describe('runDiagnostics', () => {
+  it('keeps the last 20 failures and counts them all', () => {
+    const failures: FailedFetch[] = Array.from({ length: 25 }, (_, i) => ({
+      id: i,
+      durationMs: 1,
+      finishedAt: '2026-12-12T00:00:00Z',
+    }));
+
+    const diagnostics = runDiagnostics('2026-12-12T00:00:00Z', 100, failures);
+
+    expect(diagnostics).toMatchObject({ processed: 100, anySucceeded: true, failedTotal: 25 });
+    expect(diagnostics.failures.map((f) => f.id)).toEqual(failures.slice(5).map((f) => f.id));
   });
 });

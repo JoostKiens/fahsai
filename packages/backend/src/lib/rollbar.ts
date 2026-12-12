@@ -17,7 +17,9 @@ const instance =
 export function reportError(err: unknown, extra?: Record<string, unknown>): void {
   if (!instance) return;
   if (err instanceof Error) {
-    instance.error(err, extra);
+    // an error can carry custom data for its occurrence in a `diagnostics` property
+    const diagnostics = 'diagnostics' in err ? err.diagnostics : undefined;
+    instance.error(err, diagnostics === undefined ? extra : { diagnostics, ...extra });
   } else {
     instance.error('Non-Error thrown', { error: err, ...extra });
   }

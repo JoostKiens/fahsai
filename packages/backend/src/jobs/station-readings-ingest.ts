@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import pRetry, { AbortError } from 'p-retry';
 import { supabase } from '../db/client.js';
 import { cacheDel } from '../cache/safe.js';
-import { fetchSensorDailyAverage } from '../utils/openaq.js';
+import { fetchSensorDailyAverage, runDiagnostics, type FailedFetch } from '../utils/openaq.js';
 import { getYesterdayBkk } from '../utils/bkkDate.js';
 import { fetchAllPages } from '../utils/backfill.js';
 
@@ -31,6 +31,7 @@ export async function runStationReadingsIngest(date?: string): Promise<{
   sensorsFailed: number;
   measurementsInserted: number;
 }> {
+  const jobStartedAt = new Date().toISOString();
   const apiKey = process.env.OPENAQ_API_KEY;
   if (!apiKey) throw new Error('OPENAQ_API_KEY env var is required');
 
@@ -74,6 +75,7 @@ export async function runStationReadingsIngest(date?: string): Promise<{
   let sensorsQueried = 0;
   let sensorsFailed = 0;
   const failedSensorIds: number[] = [];
+  const failures: FailedFetch[] = [];
   let nextDelayMs = DEFAULT_DELAY_MS;
   let consecutiveFailures = 0;
   let abortError: Error | undefined;
@@ -92,8 +94,10 @@ export async function runStationReadingsIngest(date?: string): Promise<{
       `[station-readings-ingest] fetching sensor ${sensorId} (${sensorsQueried}/${stationRows.length})`,
     );
 
-    const { readings, rateLimitRemaining, rateLimitResetMs, failed } =
+    const startedMs = Date.now();
+    const { readings, rateLimitRemaining, rateLimitResetMs, failed, failure } =
       await fetchSensorDailyAverage(apiKey, sensorId, targetDate);
+    const finishedAt = new Date().toISOString();
 
     // Adjust next delay based on rate-limit headers
     if (rateLimitRemaining !== null && rateLimitResetMs !== null) {
@@ -114,13 +118,18 @@ export async function runStationReadingsIngest(date?: string): Promise<{
     if (failed) {
       sensorsFailed++;
       failedSensorIds.push(sensorId);
+      failures.push({ id: sensorId, ...failure, durationMs: Date.now() - startedMs, finishedAt });
       consecutiveFailures++;
       if (consecutiveFailures >= CONSECUTIVE_FAILURE_ABORT) {
         // Break rather than throw so the readings collected so far are still written below.
-        abortError = new Error(
-          `[station-readings-ingest] Aborting: ${consecutiveFailures} consecutive sensors failed ` +
-            `(network error, 429 or 5xx after retries). OpenAQ is unhealthy or the hourly quota ` +
-            `is exhausted; stopping to avoid an OpenAQ ban.`,
+        // diagnostics is a property, not a subclass, so Rollbar keeps grouping it as Error (#9).
+        abortError = Object.assign(
+          new Error(
+            `[station-readings-ingest] Aborting: ${consecutiveFailures} consecutive sensors failed ` +
+              `(network error, 429 or 5xx after retries). OpenAQ is unhealthy or the hourly quota ` +
+              `is exhausted; stopping to avoid an OpenAQ ban.`,
+          ),
+          { diagnostics: runDiagnostics(jobStartedAt, sensorsQueried, failures) },
         );
         break;
       }
@@ -188,9 +197,12 @@ export async function runStationReadingsIngest(date?: string): Promise<{
   // Thrown only after the writes above, so the partial data from a bad run is kept.
   if (abortError) throw abortError;
   if (failedRatio > MAX_FAILED_SENSOR_RATIO) {
-    throw new Error(
-      `[station-readings-ingest] ${sensorsFailed}/${sensorsQueried} sensors failed, ` +
-        `above the ${MAX_FAILED_SENSOR_RATIO * 100}% limit. Readings for the other sensors were saved.`,
+    throw Object.assign(
+      new Error(
+        `[station-readings-ingest] ${sensorsFailed}/${sensorsQueried} sensors failed, ` +
+          `above the ${MAX_FAILED_SENSOR_RATIO * 100}% limit. Readings for the other sensors were saved.`,
+      ),
+      { diagnostics: runDiagnostics(jobStartedAt, sensorsQueried, failures) },
     );
   }
 
