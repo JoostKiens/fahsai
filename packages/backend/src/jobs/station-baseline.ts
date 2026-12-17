@@ -254,7 +254,18 @@ export async function runStationBaseline(
           const { error } = await supabase
             .from('station_baseline')
             .upsert(batch, { onConflict: 'station_id,month,day', ignoreDuplicates: false });
-          if (error) throw new AbortError(`Upsert failed: ${error.message}`);
+          if (error) {
+            // Abort immediately on definitive schema/constraint errors; retry on transient
+            // failures (e.g. a network-level "fetch failed", which has no Postgres code and
+            // would otherwise fail this station's batch — and every station after it — on
+            // the first blip, same as fires-ingest.ts's upsert).
+            const isClientError =
+              error.code?.startsWith('22') || // data exception
+              error.code?.startsWith('23') || // integrity constraint
+              error.code?.startsWith('42'); // syntax/schema
+            if (isClientError) throw new AbortError(`Upsert failed: ${error.message}`);
+            throw new Error(`Upsert failed: ${error.message}`);
+          }
         },
         {
           retries: 3,
