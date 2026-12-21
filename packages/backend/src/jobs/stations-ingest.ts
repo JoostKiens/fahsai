@@ -1,4 +1,5 @@
-import pRetry, { AbortError } from 'p-retry';
+import pRetry from 'p-retry';
+import { upsertError } from '../utils/upsertError';
 import { supabase } from '../db/client.js';
 import { fetchLocations, extractPm25SensorIds } from '../utils/openaq.js';
 
@@ -35,7 +36,7 @@ export async function runStationsIngest(): Promise<{
   await pRetry(
     async () => {
       const { error } = await supabase.from('stations').upsert(stationRows, { onConflict: 'id' });
-      if (error) throw new AbortError(`Stations upsert failed: ${error.message}`);
+      if (error) throw upsertError(error, `Stations upsert failed: ${error.message}`);
     },
     {
       retries: 3,

@@ -1,4 +1,5 @@
-import pRetry, { AbortError } from 'p-retry';
+import pRetry from 'p-retry';
+import { upsertError } from '../utils/upsertError';
 import { supabase } from '../db/client.js';
 import { haversineKm } from '../utils/geo.js';
 import { fetchAllPages } from '../utils/backfill.js';
@@ -112,7 +113,8 @@ export async function runStationFirePressure(
           .from('station_fire_pressure')
           .upsert(batch, { onConflict: 'station_id,date' });
         if (error)
-          throw new AbortError(
+          throw upsertError(
+            error,
             `Upsert failed (batch ${Math.floor(i / DB_BATCH_SIZE) + 1}): ${error.message}`,
           );
       },

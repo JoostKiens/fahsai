@@ -1,4 +1,5 @@
 import pRetry, { AbortError } from 'p-retry';
+import { upsertError } from '../utils/upsertError';
 import { supabase } from '../db/client.js';
 import { cacheDel } from '../cache/safe.js';
 import { fetchFirms, FirmsHttpError } from '../utils/firms.js';
@@ -67,14 +68,7 @@ export async function runFiresIngest(date?: string): Promise<{ inserted: number 
       if (error) {
         const detail = `code=${error.code ?? '?'} message="${error.message}" details="${error.details ?? '-'}" hint="${error.hint ?? '-'}"`;
         console.error(`[fires-ingest] Supabase upsert error: ${detail}`);
-        // Abort immediately on definitive schema/constraint errors; retry on transient failures.
-        const isClientError =
-          error.code?.startsWith('22') || // data exception
-          error.code?.startsWith('23') || // integrity constraint
-          error.code?.startsWith('42'); // syntax/schema
-        if (isClientError)
-          throw new AbortError(`Supabase upsert failed (${error.code}): ${error.message}`);
-        throw new Error(`Supabase upsert failed (${error.code}): ${error.message}`);
+        throw upsertError(error, `Supabase upsert failed (${error.code}): ${error.message}`);
       }
       return count ?? 0;
     },
