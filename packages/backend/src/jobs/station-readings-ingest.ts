@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import pRetry, { AbortError } from 'p-retry';
+import pRetry from 'p-retry';
+import { upsertError } from '../utils/upsertError';
 import { supabase } from '../db/client.js';
 import { cacheDel } from '../cache/safe.js';
 import { fetchSensorDailyAverage, runDiagnostics, type FailedFetch } from '../utils/openaq.js';
@@ -161,7 +162,8 @@ export async function runStationReadingsIngest(date?: string): Promise<{
           .from('station_readings')
           .upsert(batch, { onConflict: 'station_id,measured_at', ignoreDuplicates: false });
         if (error)
-          throw new AbortError(
+          throw upsertError(
+            error,
             `[station-readings-ingest] Measurements upsert failed (batch ${batchNum}): ${error.message}`,
           );
       },

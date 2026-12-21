@@ -1,4 +1,5 @@
 import pRetry, { AbortError } from 'p-retry';
+import { upsertError } from '../utils/upsertError';
 import { describeFetchError } from '../utils/fetchError.js';
 import { HISTORICAL_TTL_SECONDS } from '../cache/client.js';
 import { cacheReplace } from '../cache/safe.js';
@@ -103,7 +104,8 @@ export async function runWeatherIngest(date?: string): Promise<{ stored: number 
           .from('weather_readings')
           .upsert(batch, { onConflict: 'date,lat,lng', ignoreDuplicates: true });
         if (error)
-          throw new AbortError(
+          throw upsertError(
+            error,
             `[weather-ingest] Supabase upsert failed (batch ${batchNum}): ${error.message}`,
           );
       },

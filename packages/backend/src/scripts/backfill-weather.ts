@@ -18,7 +18,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import pRetry, { AbortError } from 'p-retry';
+import pRetry from 'p-retry';
+import { upsertError } from '../utils/upsertError';
 import { supabase } from '../db/client.js';
 import {
   precomputeStationWeather,
@@ -416,7 +417,8 @@ try {
           const { error } = await supabase
             .from('weather_readings')
             .upsert(batch, { onConflict: 'date,lat,lng', ignoreDuplicates: false });
-          if (error) throw new AbortError(`Upsert failed (batch ${batchNum}): ${error.message}`);
+          if (error)
+            throw upsertError(error, `Upsert failed (batch ${batchNum}): ${error.message}`);
         },
         {
           retries: 3,

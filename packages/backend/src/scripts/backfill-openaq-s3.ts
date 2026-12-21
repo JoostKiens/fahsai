@@ -14,7 +14,8 @@
  * S3 files are available ≥72h after end of local day, so anything older
  * than ~3 days is safe to backfill. Current-day data still needs the API.
  */
-import pRetry, { AbortError } from 'p-retry';
+import pRetry from 'p-retry';
+import { upsertError } from '../utils/upsertError';
 import { supabase } from '../db/client.js';
 import { redis } from '../cache/client.js';
 import { buildS3Url, downloadS3File, computeDailyMean } from '../utils/openaq-s3.js';
@@ -175,7 +176,7 @@ for (let i = 0; i < measurementRows.length; i += BATCH_SIZE) {
       const { error } = await supabase
         .from('station_readings')
         .upsert(batch, { onConflict: 'station_id,measured_at', ignoreDuplicates: false });
-      if (error) throw new AbortError(`Upsert failed (batch ${batchNum}): ${error.message}`);
+      if (error) throw upsertError(error, `Upsert failed (batch ${batchNum}): ${error.message}`);
     },
     {
       retries: 3,
