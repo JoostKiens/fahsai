@@ -78,7 +78,9 @@ export default defineRailway((ctx) => {
     build,
     start: "pnpm --filter backend run railway:ingest:weather:today:fallback",
     replicas: { "asia-southeast1-eqsg3a": 1 },
-    deploy: { cronSchedule: "0 2 * * *", restartPolicyType: "NEVER" },
+    // 05:00 is a second chance when 02:00 also fails; it does nothing if the day is stored. It is clear
+    // of ingest-fallback-cams (03:00, same Open-Meteo hourly limit) and done before pipeline-health (06:00).
+    deploy: { cronSchedule: "0 2,5 * * *", restartPolicyType: "NEVER" },
     networking: { privateNetworkEndpoint: "weather-readings-ingest-fallback" },
     env: sharedEnv,
   });
