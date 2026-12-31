@@ -11,7 +11,7 @@ vi.mock('../utils/openmeteo.js', async (importOriginal) => ({
 }));
 
 import { logEgressIp } from '../utils/egressIp.js';
-import { fetchWeatherGridForDate } from '../utils/openmeteo.js';
+import { fetchWeatherGridForDate, OpenMeteoDailyLimitError } from '../utils/openmeteo.js';
 import { runWeatherIngest } from './weather-ingest.js';
 
 describe('runWeatherIngest', () => {
@@ -44,6 +44,15 @@ describe('runWeatherIngest', () => {
     vi.mocked(fetchWeatherGridForDate).mockRejectedValue(timeout);
 
     await expect(runWeatherIngest('2026-11-03')).rejects.toBe(timeout);
+
+    expect(fetchWeatherGridForDate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry the grid run when the daily API limit is exceeded', async () => {
+    const dailyLimit = new OpenMeteoDailyLimitError('Daily API request limit exceeded.');
+    vi.mocked(fetchWeatherGridForDate).mockRejectedValue(dailyLimit);
+
+    await expect(runWeatherIngest('2026-11-03')).rejects.toBe(dailyLimit);
 
     expect(fetchWeatherGridForDate).toHaveBeenCalledTimes(1);
   });
