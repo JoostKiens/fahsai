@@ -72,3 +72,11 @@ This supersedes the weather times above (`0 2 * * *`, fallback `0 5`, later `0 4
 - Superseded by [ADR 0008](0008-cams-from-copernicus-ads.md): CAMS no longer uses Open-Meteo, so the "not earlier than 00:00" limit above is gone and weather now runs at `0 23 * * *`.
 - The weather batches were 5 s apart, which hit the minutely limit every few batches. They are now 35 s apart, like CAMS, so a run takes about 10 minutes.
 - A 429 or a timeout still delays the day: `pRetry` re-fetches the whole grid, and an hourly 429 waits 65 minutes. The fallback stays 2 hours after the primary so it rarely starts while the primary is still waiting.
+
+## Addendum (2026-12-31): second weather fallback at 05:00 UTC
+
+The weather fallback now runs at `0 2,5 * * *`. On 2026-12-30 the 23:00 run hit Open-Meteo's daily limit and the 02:00 fallback timed out twice, so the day stayed empty until a manual rerun. Yesterday's weather is only fetched by these jobs, so a day that both miss is never filled.
+
+- The 05:00 run skips the ingest if the day already has at least 4,000 rows.
+- 05:00 is clear of the CAMS fallback (03:00), which also uses Open-Meteo's per-IP hourly limit, and a normal run of about 10 minutes ends before `pipeline-health` at 06:00.
+- If weather and CAMS both fail, the 02:00, 03:00 and 05:00 runs together can need more than the 10,000 calls a day. Then the 05:00 run fails as it would have without this change.

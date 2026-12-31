@@ -48,9 +48,9 @@ keeps API keys server-side.
 - Source: `https://api.open-meteo.com/v1/forecast` (today) /
   `https://archive-api.open-meteo.com/v1/archive` (past dates)
 - A batch that times out is retried after a 35 s pause, but the whole run gets only one such
-  retry, shared by every attempt of the run: a second stalled batch fails the run and the 02:00 UTC
-  fallback fills the day. For a day up to 2 days old the retry goes to the forecast endpoint, so one
-  stored day can mix sources; the log line says `retrying on api.open-meteo.com`. Older days retry
+  retry, shared by every attempt of the run: a second stalled batch fails the run and the 02:00
+  or 05:00 UTC fallback fills the day. For a day up to 2 days old the retry goes to the forecast
+  endpoint, so one stored day can mix sources; the log line says `retrying on api.open-meteo.com`. Older days retry
   on the archive endpoint.
 - Rate-limit visibility: every successful Open-Meteo batch logs the budget of the current minute:
   `[openmeteo] weather batch rate limit: cost=300.0 remaining=300.0 limit=600.0 window_s=60`
@@ -280,7 +280,7 @@ weather-ingest        — daily     (0 23 * * *)   fetches Open-Meteo weather gr
                                                   UTC); the ADS path uses none of Open-Meteo's
                                                   per-IP calls (5,000/hour, 10,000/day).
                                                   Data visible by ~23:30 UTC (06:30 BKK).
-                                                  Fallback runs at (0 2 * * *): checks row count
+                                                  Fallback runs at (0 2,5 * * *): checks row count
                                                   for yesterday; re-ingests if < 4,000 rows.
 
 prune                 — daily     (0 2 * * *)    deletes fire_points, station_readings, cams_grid,
