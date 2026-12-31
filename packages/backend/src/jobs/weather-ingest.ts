@@ -9,6 +9,7 @@ import {
   createTimeoutRetryBudget,
   fetchWeatherGridForDate,
   isTimeoutError,
+  OpenMeteoDailyLimitError,
   OpenMeteoHttpError,
 } from '../utils/openmeteo.js';
 import { precomputeStationWeather } from '../utils/computeStationWeather.js';
@@ -58,6 +59,9 @@ export async function runWeatherIngest(date?: string): Promise<{ stored: number 
         // A timeout that reaches here already failed its per-batch retries. Restarting the
         // grid would re-spend calls from batch 1 and can push the run over the hourly limit.
         if (isTimeoutError(err)) throw new AbortError(err);
+        // The daily quota resets at UTC midnight: no retry within this run can succeed, and
+        // restarting the grid would only re-spend calls on a request that will 429 again.
+        if (err instanceof OpenMeteoDailyLimitError) throw new AbortError(err);
         throw err;
       }
     },

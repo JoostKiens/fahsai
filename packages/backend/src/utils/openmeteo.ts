@@ -27,6 +27,15 @@ export class OpenMeteoHttpError extends Error {
   }
 }
 
+// Distinguishes the daily-quota 429 from other errors so a caller can skip retrying it:
+// the quota resets at UTC midnight, so no retry within the run can succeed.
+export class OpenMeteoDailyLimitError extends Error {
+  constructor(reason: string) {
+    super(`[openmeteo] daily API limit exceeded — aborting ingest run: "${reason}"`);
+    this.name = 'OpenMeteoDailyLimitError';
+  }
+}
+
 // ─── Weather grid ─────────────────────────────────────────────────────────────
 //
 // 0.4° grid over bbox [89,1,114,30] — matches the CAMS AQ grid resolution.
@@ -222,9 +231,8 @@ async function fetchWeatherBatch(
     if (attempt >= WEATHER_429_MAX_RETRIES) break;
 
     if (/daily/i.test(reason)) {
-      // Daily quota is exhausted — no point retrying until tomorrow. Throw so the
-      // caller (pRetry) propagates the error and the script exits with code 1.
-      throw new Error(`[openmeteo] daily API limit exceeded — aborting ingest run: "${reason}"`);
+      // Daily quota is exhausted — no point retrying until tomorrow.
+      throw new OpenMeteoDailyLimitError(reason);
     }
 
     let delayMs: number;
