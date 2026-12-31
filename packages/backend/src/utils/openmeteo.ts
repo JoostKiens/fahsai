@@ -78,7 +78,8 @@ const WEATHER_REQUEST_TIMEOUT_MS = 30_000;
 // A timed-out batch is retried on its own, so the batches already fetched are kept. The retry
 // spends that batch's 300 calls again. A full run is 4,599 of the 5,000 calls an hour, so one
 // retry (4,899) fits and a second (5,199) would not: the whole run gets one timeout retry, not
-// one per batch. A second stalled batch fails the run and the 02:00 UTC fallback fills the day.
+// one per batch. A second stalled batch fails the run and the 02:00 or 05:00 UTC
+// fallback fills the day.
 // The retry waits one batch pause to stay under 600 calls a minute. Timeouts and 429s share the
 // same attempt loop, so one batch sends at most WEATHER_429_MAX_RETRIES + 1 requests.
 const WEATHER_TIMEOUT_MAX_RETRIES_PER_RUN = 1;

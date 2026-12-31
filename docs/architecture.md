@@ -74,6 +74,7 @@ All times UTC. Bangkok is UTC+7, so "yesterday" in the app is the Bangkok calend
 | 04:00        | `ingest-station-readings` pass 2                                           | Final station averages                                                        |
 | 04:30        | `ingest-station-fire-pressure`                                             | Fire count and FRP within 75 km of each station, over 14 days                 |
 | 04:40        | `ingest-station-baseline`                                                  | Seasonal PM2.5 baseline for stations that don't have one yet                  |
+| 05:00        | `ingest-weather-readings-fallback`                                         | Second try, if the wind grid is still incomplete                              |
 | 06:00        | `pipeline-health`                                                          | Checks yesterday is complete and the API is healthy (see below)               |
 | 10:00, 23:00 | `ingest-fires`                                                             | NASA VIIRS fire detections; the second run catches late publishing            |
 | Monthly      | `ingest-stations`                                                          | OpenAQ station metadata                                                       |
